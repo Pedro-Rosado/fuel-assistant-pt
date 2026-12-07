@@ -1,0 +1,51 @@
+# Daily DGEG collection (ADR-001).
+# Secrets:   DATABASE_URL (Neon, pooled connection string), HF_TOKEN (write token)
+# Variables: HF_REPO_ID (e.g. Pedro-Rosado/pt-fuel-prices)
+name: collect-dgeg
+
+on:
+  schedule:
+    # 09:17 UTC = 09:17 Lisbon in winter, 10:17 in summer.
+    # Off the top of the hour, when GitHub delays or drops scheduled runs.
+    - cron: "17 9 * * *"
+  workflow_dispatch: {}          # manual run (first load, or after a missed day)
+
+permissions:
+  contents: write                # to commit logs/last_run.json
+
+concurrency:
+  group: collect-dgeg            # never two runs at the same time
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120         # the first run fetches ~3,200 station details (~1 h)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Collect and load
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO_ID: ${{ vars.HF_REPO_ID }}
+        run: python -m ingestion.run
+
+      # Runs even when the job failed: the log is useful, and the daily commit
+      # stops GitHub from disabling the schedule after 60 days of inactivity.
+      - name: Commit run log
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add logs/last_run.json
+          git diff --cached --quiet || git commit -m "chore(ingestion): run log $(date -u +%F)"
+          git push
