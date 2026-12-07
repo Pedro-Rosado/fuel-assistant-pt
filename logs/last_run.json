@@ -1,0 +1,11 @@
+{
+  "run_date": "2026-12-07",
+  "started_at": "2026-12-07 18:57:49.707339+00:00",
+  "finished_at": "2026-12-07 19:52:58.768590+00:00",
+  "status": "failed",
+  "n_prices": 14299,
+  "n_stations": 3164,
+  "n_details": 3164,
+  "message": "InternalError: received 2 results from command 'SAVEPOINT \"_pg3_1\"'",
+  "n_requests": 3181
+}
