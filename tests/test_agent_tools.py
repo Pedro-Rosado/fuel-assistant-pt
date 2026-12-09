@@ -1,0 +1,143 @@
+"""Tests for the model-facing tools: what the MODEL gets back, and what goes into
+the Evidence for the validator. DGEG and OpenRouteService are faked; places and
+stations come from the database (Neon dev branch or local)."""
+
+import json
+import os
+
+import httpx
+import psycopg
+import pytest
+from langchain_core.utils.function_calling import convert_to_openai_tool
+
+from agent import config as agent_config
+from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, run_check_worth_it,
+                               run_cheapest_nearby, run_station_info)
+from agent.tools import live_prices as lp
+from ingestion import config as ingestion_config
+from ingestion.dgeg_client import DgegClient
+
+needs_db = pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set")
+
+
+# -----------------------------------------------------------------------------
+# What the model sees (no database needed)
+# -----------------------------------------------------------------------------
+def test_runtime_context_is_hidden_from_the_model():
+    for t in AGENT_TOOLS:
+        params = convert_to_openai_tool(t)["function"]["parameters"]["properties"]
+        assert "runtime" not in params
+
+
+def test_arguments_carry_their_descriptions():
+    params = convert_to_openai_tool(AGENT_TOOLS[0])["function"]["parameters"]["properties"]
+    assert "gasoleo_simples" in params["fuel"]["description"]
+
+
+def test_off_road_fuels_cannot_be_requested():
+    assert 2150 not in FUELS.values()     # coloured (agricultural) diesel
+    assert 2155 not in FUELS.values()     # heating diesel
+
+
+# -----------------------------------------------------------------------------
+# Behaviour (database + fakes)
+# -----------------------------------------------------------------------------
+def _fake_dgeg(conn) -> DgegClient:
+    """Answers with 3 real stations near Matosinhos, at made-up prices."""
+    rows = conn.execute(
+        """
+        SELECT station_id, name, municipality, ST_Y(geom::geometry), ST_X(geom::geometry)
+        FROM station
+        WHERE is_current AND municipality = 'Matosinhos' AND geom IS NOT NULL
+        ORDER BY station_id
+        LIMIT 3
+        """
+    ).fetchall()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = [{"Id": sid, "Nome": name, "Municipio": mun, "Preco": f"{1.9 + i / 50:.3f}".replace(".", ",") + " €",
+                    "DataAtualizacao": "2026-12-09 08:30", "Latitude": lat, "Longitude": lon, "Quantidade": 3}
+                   for i, (sid, name, mun, lat, lon) in enumerate(rows)]
+        return httpx.Response(200, json={"status": True, "resultado": payload})
+
+    return DgegClient(httpx.MockTransport(handler))
+
+
+def _fake_ors() -> httpx.Client:
+    """Every station is 1 km / 2 min further than the reference."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        n = len(json.loads(request.content)["destinations"])
+        return httpx.Response(200, json={"distances": [[1.0] + [2.0] * (n - 1)],
+                                         "durations": [[120.0] + [240.0] * (n - 1)]})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.fixture()
+def ctx(monkeypatch):
+    monkeypatch.setattr(ingestion_config, "REQUEST_PAUSE_S", 0)
+    monkeypatch.setattr(agent_config, "ORS_API_KEY", "test-key")
+    lp.clear_cache()
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        yield AgentContext(conn=conn, dgeg=_fake_dgeg(conn), http=_fake_ors())
+    lp.clear_cache()
+
+
+@needs_db
+def test_nearby_returns_compact_ids_and_fills_evidence(ctx):
+    reply = run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
+    assert reply["status"] == "ok"
+    assert reply["fuel_id"] == 2101
+    first = reply["cheapest"][0]
+    assert set(first) == {"station_id", "name", "price_eur", "distance_km"}     # compact
+    # The validator can now accept tags about these stations
+    assert first["station_id"] in ctx.evidence.stations
+    assert (first["station_id"], 2101) in ctx.evidence.prices
+    assert ctx.last_nearby is not None
+
+
+@needs_db
+def test_ambiguous_place_tells_the_model_to_ask(ctx):
+    reply = run_cheapest_nearby(ctx, "São Pedro", "gasoleo_simples", 5)
+    assert reply["status"] == "ambiguous"
+    assert len(reply["options"]) >= 2
+    assert "clarification" in reply["next"]
+
+
+@needs_db
+def test_near_me_without_location_asks_for_it(ctx):
+    reply = run_cheapest_nearby(ctx, None, "gasoleo_simples", 5)
+    assert reply["status"] == "not_found"
+    assert ctx.evidence.missing_input
+
+
+@needs_db
+def test_worth_it_requires_a_search_first(ctx):
+    assert run_check_worth_it(ctx, None, None, None)["status"] == "error"
+
+
+@needs_db
+def test_worth_it_after_search(ctx):
+    run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
+    reply = run_check_worth_it(ctx, None, 40, None)
+    assert reply["status"] == "ok"
+    assert reply["litres"] == 40
+    assert all("extra_minutes" in o for o in reply["options"])
+
+
+@needs_db
+def test_station_info_card(ctx):
+    reply = run_station_info(ctx, "bp circunvalação", None, None)
+    assert reply["status"] == "ok"
+    assert reply["station_id"] in ctx.evidence.hours          # {hours:ID} becomes valid
+
+
+@needs_db
+def test_unexpected_errors_become_unavailable(ctx, monkeypatch):
+    import agent.agent_tools as tools
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("database down")
+    monkeypatch.setattr(tools, "cheapest_nearby", boom)
+    reply = run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 5)
+    assert reply["status"] == "unavailable"
+    assert ctx.evidence.unavailable                           # TYPE: unavailable becomes valid

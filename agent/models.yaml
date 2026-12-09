@@ -1,0 +1,37 @@
+# Models and router (ADR-003). Changing a model is an edit here, never in code.
+#
+# A profile is a LADDER of rungs (quality escalation, driven by the validator):
+#   every question starts on the first rung; it climbs only when the answer
+#   fails validation twice (ADR-004).
+# Each rung is a CHAIN of providers (availability fallback):
+#   if the first provider fails (quota 429, 5xx, timeout), the same request goes
+#   to the next one. Prefer the same model on every provider; when a free tier
+#   drops it, use an open model of similar size. Check with: python -m agent.check_models
+#
+# Choose the profile with the MODEL_PROFILE environment variable (default: production).
+
+profiles:
+
+  production:
+    - rung: medium
+      chain:
+        - {provider: groq,       model: "qwen/qwen3.8-27b"}           # Groq "preview": may disappear
+        - {provider: openrouter, model: "google/gemma-4-31b-it:free"}  # open, similar size (Qwen no longer free there)
+        - {provider: groq,       model: "openai/gpt-oss-20b"}          # own per-model quota on Groq; last resort
+    - rung: large
+      chain:
+        - {provider: groq,       model: "openai/gpt-oss-120b"}
+        - {provider: openrouter, model: "nvidia/nemotron-3.5-super-vl:free"}  # open MoE, 120B total like GPT-OSS
+
+  # Development and evaluations on the laptop: no quota, slower (CPU).
+  # Pull the model first:  ollama pull <model below>
+  local:
+    - rung: medium
+      chain:
+        - {provider: ollama, model: "qwen3:8b"}
+
+# Settings shared by every model
+defaults:
+  temperature: 0.1      # low: we want the same tool calls for the same question
+  timeout_s: 30         # a provider slower than this counts as failed -> next in chain
+  max_retries: 0        # no silent retries inside a provider: the chain handles failures
