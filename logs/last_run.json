@@ -1,11 +1,11 @@
 {
   "run_date": "2026-12-09",
-  "started_at": "2026-12-09 09:38:50.102335+00:00",
-  "finished_at": "2026-12-09 10:34:11.051087+00:00",
+  "started_at": "2026-12-09 10:45:03.805768+00:00",
+  "finished_at": "2026-12-09 10:53:24.468209+00:00",
   "status": "success",
-  "n_prices": 14377,
+  "n_prices": 14379,
   "n_stations": 3180,
-  "n_details": 3180,
-  "message": "{\"station_step1\": 0, \"station_step2\": 0, \"station_step3\": 3180, \"station_step4\": 3180, \"station_step5\": 0, \"price_step1\": 0, \"price_step2\": 0, \"price_step3\": 14377, \"price_step4\": 14377, \"price_step5\": 0}",
-  "n_requests": 3195
+  "n_details": 476,
+  "message": "{\"station_step1\": 0, \"station_step2\": 0, \"station_step3\": 1, \"station_step4\": 3180, \"station_step5\": 0, \"price_step1\": 0, \"price_step2\": 72, \"price_step3\": 5, \"price_step4\": 14379, \"price_step5\": 0}",
+  "n_requests": 491
 }
