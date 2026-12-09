@@ -1,0 +1,131 @@
+"""The assistant: one question in, one validated answer out (ADR-003 + ADR-004).
+
+    for each rung of the ladder (medium, then large):
+        for attempt 1 and 2:
+            run the agent (model <-> tools loop; provider fallback inside the rung)
+            validate the final text against the Evidence the tools collected
+            valid?   -> render it and return
+            invalid? -> attempt 2 gets the validator's errors and rewrites
+        still invalid -> climb to the next rung
+    nothing valid -> deterministic fallback built from the Evidence (never unvalidated text)
+
+Two failure types, two remedies:
+  * availability (429, 5xx, timeout): ModelFallbackMiddleware, inside the rung;
+    if every provider of a rung fails, the exception sends us to the next rung.
+  * quality (validator rejects): retry once with the errors, then the next rung.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+
+import psycopg
+from langchain.agents import create_agent
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+
+from agent.agent_tools import AGENT_TOOLS, AgentContext
+from agent.answer import FinalAnswer, fallback, render, validate
+from agent.models import Rung, load_ladder
+from agent.prompts import system_prompt
+
+log = logging.getLogger(__name__)
+
+ATTEMPTS_PER_RUNG = 2       # first try + one retry with the validator's errors (ADR-004)
+RECURSION_LIMIT = 12        # max graph steps per attempt: stops a model stuck in a tool loop
+
+# Some models (Qwen in thinking mode) put their reasoning inside <think>...</think>.
+_THINK = re.compile(r"<think>.*?</think>", re.S)
+
+
+@dataclass
+class Trace:
+    """What happened, for logs, observability and tests."""
+
+    rung: str | None = None              # rung that produced the shown answer (None = fallback)
+    attempts: int = 0                    # total agent runs
+    tool_calls: list[str] = field(default_factory=list)
+    rejections: list[list[str]] = field(default_factory=list)   # validator errors per failed attempt
+    errors: list[str] = field(default_factory=list)              # provider / runtime failures
+    seconds: float = 0.0
+
+
+@dataclass
+class AssistantReply:
+    answer: FinalAnswer
+    trace: Trace
+
+
+def _final_text(messages: list[BaseMessage]) -> str:
+    """The model's last message, without hidden reasoning."""
+    last = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    return _THINK.sub("", last.text if last else "").strip()
+
+
+def _correction(errors: list[str]) -> HumanMessage:
+    """What the model reads when its answer was rejected."""
+    bullet_list = "\n".join(f"- {e}" for e in errors)
+    return HumanMessage(
+        "Your previous answer was rejected by the validator:\n"
+        f"{bullet_list}\n"
+        "Rewrite the final answer only. Start with the TYPE line, use tags for every fact, "
+        "use only ids that appear in the tool results above. Do not call tools again unless needed."
+    )
+
+
+def _build_agent(rung: Rung):
+    middleware = [rung.fallback_middleware] if rung.fallback_middleware else []
+    return create_agent(model=rung.primary, tools=AGENT_TOOLS, system_prompt=system_prompt(),
+                        middleware=middleware, context_schema=AgentContext)
+
+
+def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float, float] | None = None,
+        history: list[BaseMessage] | None = None, ladder: list[Rung] | None = None,
+        context: AgentContext | None = None) -> AssistantReply:
+    """Answer one user question. Always returns a validated or deterministic answer.
+
+    Args:
+        question:        what the user wrote.
+        conn:            database connection (autocommit).
+        shared_location: (lat, lon) shared by the user, if any.
+        history:         previous messages of this conversation (for follow-ups).
+        ladder:          model ladder; loaded from models.yaml when omitted (tests inject fakes).
+        context:         pre-built AgentContext (tests inject fake clients).
+    """
+    started = time.monotonic()
+    trace = Trace()
+    ladder = ladder if ladder is not None else load_ladder()
+    ctx = context or AgentContext(conn=conn, shared_location=shared_location)
+    base = list(history or []) + [HumanMessage(question)]
+
+    for rung in ladder:
+        agent = _build_agent(rung)
+        messages = base                          # each rung starts from the user's question
+        for attempt in range(1, ATTEMPTS_PER_RUNG + 1):
+            trace.attempts += 1
+            try:
+                result = agent.invoke({"messages": messages}, context=ctx,
+                                      config={"recursion_limit": RECURSION_LIMIT})
+            except Exception as exc:  # noqa: BLE001 - every provider of the rung failed, or a loop
+                trace.errors.append(f"{rung.name}#{attempt}: {type(exc).__name__}: {str(exc)[:160]}")
+                log.warning("Rung %s attempt %s failed: %s", rung.name, attempt, exc)
+                break                            # availability problem: go to the next rung
+
+            trace.tool_calls += [f"{c['name']}({', '.join(f'{k}={v!r}' for k, v in c['args'].items())})"
+                                 for m in result["messages"] if isinstance(m, AIMessage) for c in m.tool_calls]
+            text = _final_text(result["messages"])
+            errors = validate(text, ctx.evidence)
+            if not errors:
+                trace.rung = rung.name
+                trace.seconds = round(time.monotonic() - started, 2)
+                return AssistantReply(render(text, ctx.evidence), trace)
+
+            trace.rejections.append(errors)
+            log.info("Rung %s attempt %s rejected: %s", rung.name, attempt, errors)
+            messages = result["messages"] + [_correction(errors)]   # retry sees its own work
+
+    # Nothing valid from any model: build the answer from the tool results alone.
+    trace.seconds = round(time.monotonic() - started, 2)
+    return AssistantReply(fallback(ctx.evidence), trace)

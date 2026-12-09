@@ -6,7 +6,8 @@ Three design rules, because these signatures and docstrings ARE part of the prom
    the cheapest stations), so a question needs fewer model calls -> less quota.
 2. Simple arguments. The model passes words and ids ("NorteShopping",
    "gasoleo_simples", 65231), never coordinates or objects. Anything complex stays
-   on the server, in the per-request AgentContext.
+   on the server, in the per-request AgentContext. Places are REQUIRED arguments
+   ("here" for the user's own location): models skip optional arguments.
 3. Compact results. The model gets only what it needs to write tags (ids, names,
    prices, distances) plus a `status` that tells it what to do next. The full,
    typed result goes to the Evidence, where the validator and renderer read it.
@@ -88,6 +89,11 @@ def _not_found_reply(result: GeocodeResult, what: str = "place") -> dict[str, An
     if result.status == "out_of_coverage":
         return {"status": "out_of_coverage", "what": what,
                 "next": "Reply with TYPE: unavailable: DGEG only covers mainland Portugal."}
+    if result.query is None:   # called with no place (or "here") and no shared location
+        return {"status": "no_place", "what": what,
+                "next": (f"You called without {what}. If the user's message names a place, call this tool "
+                         f"again with {what} set to that name. Only if it names none, reply with "
+                         "TYPE: clarification and ask where (town, postal code or share the location).")}
     return {"status": "not_found", "what": what,
             "next": "Reply with TYPE: clarification and ask for a town, postal code or the shared location."}
 
@@ -106,7 +112,7 @@ def _safe(fn):
 
 
 # -----------------------------------------------------------------------------
-# Plain functions (tested directly) ...
+# Plain functions (tested directly; also usable by the API without a model) ...
 # -----------------------------------------------------------------------------
 @_safe
 def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float) -> dict[str, Any]:
@@ -204,15 +210,15 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
 # `runtime` is injected by LangChain and hidden from the model.
 # -----------------------------------------------------------------------------
 @tool(parse_docstring=True)
-def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], fuel: FuelName = "gasoleo_simples",
-                         place: str | None = None, radius_km: float = 5.0) -> dict[str, Any]:
+def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], place: str,
+                         fuel: FuelName = "gasoleo_simples", radius_km: float = 5.0) -> dict[str, Any]:
     """Find the cheapest stations selling a fuel near a place in mainland Portugal.
 
     Args:
+        place: the place the user named, e.g. "NorteShopping", "Matosinhos", "4450-123".
+            Write "here" when the user means where they are ("perto de mim").
         fuel: the fuel; if the user only says "gasóleo" use gasoleo_simples, if
             "gasolina" use gasolina_95, and say so in the answer.
-        place: what the user wrote ("NorteShopping", "Matosinhos", "4450-123").
-            Leave empty for "near me" (uses the location the user shared).
         radius_km: search radius in km, straight line (default 5, max 50).
     """
     return run_cheapest_nearby(runtime.context, place, fuel, radius_km)
@@ -220,14 +226,15 @@ def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], fuel: FuelName = "g
 
 @tool(parse_docstring=True)
 def find_cheapest_on_route(runtime: ToolRuntime[AgentContext], destination: str,
-                           origin: str | None = None, fuel: FuelName = "gasoleo_simples") -> dict[str, Any]:
+                           origin: str, fuel: FuelName = "gasoleo_simples") -> dict[str, Any]:
     """Find the cheapest stations along a driving route, ranked by price.
     Each result has its position on the route, the detour and the station's services
     (e.g. Restaurante, Cafetaria): mention them when the user plans a stop.
 
     Args:
         destination: where the user is going, as written ("Braga", "Lisboa").
-        origin: where the user starts; leave empty to use the shared location.
+        origin: where the user starts, as written ("Porto"). Write "here" when the
+            user starts where they are or names no origin.
         fuel: the fuel (same rule as find_cheapest_nearby).
     """
     return run_cheapest_on_route(runtime.context, destination, origin, fuel)

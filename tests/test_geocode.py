@@ -93,6 +93,13 @@ def test_same_name_in_several_places_is_ambiguous(conn):
 
 
 @needs_db
+def test_here_uses_the_shared_location():
+    """The model writes "here" for "perto de mim" (place is a required argument)."""
+    result = geocode(None, "here", shared=(41.15, -8.61))
+    assert result.status == "found" and result.location.source == "shared"
+
+
+@needs_db
 def test_shared_location():
     result = geocode(None, None, shared=(41.15, -8.61))   # no DB needed for this path
     assert result.status == "found"

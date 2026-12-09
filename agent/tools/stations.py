@@ -18,8 +18,10 @@ from agent import config
 from agent.tools.live_prices import live_prices
 from agent.tools.schemas import (FindStationResult, FuelPrice, Location, StationDetails,
                                  StationSummary)
+from agent.tools.text import clean_station, fold
 from ingestion.config import LOCAL_TZ
 from ingestion.dgeg_client import DgegClient
+
 
 # -----------------------------------------------------------------------------
 # find_station
@@ -36,9 +38,28 @@ _FIND_SQL = f"""
     WHERE s.is_current
       AND (%(lat)s::float IS NULL
            OR ST_DWithin(s.geom, ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography, %(radius_m)s))
+           AND (%(brand)s::text IS NULL OR lower(unaccent(s.brand)) = %(brand)s)
     ORDER BY score DESC
     LIMIT 10
 """
+
+
+_BRANDS_SQL = """
+    SELECT DISTINCT lower(unaccent(brand))
+    FROM station
+    WHERE is_current AND brand IS NOT NULL
+"""
+_brands: list[str] | None = None
+
+
+def _brand_in(conn: psycopg.Connection, query: str) -> str | None:
+    """The brand the user named ("bp", "galp", "alves bandeira"), if any. Longest match wins."""
+    global _brands
+    if _brands is None:   # ~60 brands; read once per process
+        _brands = sorted((b for (b,) in conn.execute(_BRANDS_SQL).fetchall() if b and b != "generico"),
+                         key=len, reverse=True)
+    folded = fold(query)
+    return next((b for b in _brands if re.search(rf"\b{re.escape(b)}\b", folded)), None)
 
 
 def find_station(conn: psycopg.Connection, query: str, near: Location | None = None) -> FindStationResult:
@@ -46,17 +67,21 @@ def find_station(conn: psycopg.Connection, query: str, near: Location | None = N
 
     Args:
         conn:  database connection.
-        query: e.g. "Galp da Avenida da Boavista", "Repsol Matosinhos".
+        query: e.g. "Galp da Avenida da Boavista", "a bp da circunvalação".
         near:  optional location; limits the search to STATION_NEAR_RADIUS_KM around it.
     """
+    cleaned = clean_station(query)                  # "a bp da circunvalação" -> "bp circunvalação"
+    brand = _brand_in(conn, cleaned)                # "bp": only BP stations compete
+    params = {"q": cleaned, "lat": near.lat if near else None, "lon": near.lon if near else None,
+              "radius_m": config.STATION_NEAR_RADIUS_KM * 1000, "brand": brand}
+
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(_FIND_SQL, {
-            "q": query,
-            "lat": near.lat if near else None,
-            "lon": near.lon if near else None,
-            "radius_m": config.STATION_NEAR_RADIUS_KM * 1000,
-        })
-        rows = [StationSummary(**{**r, "score": round(r["score"], 3)}) for r in cur.fetchall()]
+        cur.execute(_FIND_SQL, params)
+        rows = cur.fetchall()
+        if not rows and brand:                      # brand spelled differently in DGEG: search all
+            cur.execute(_FIND_SQL, {**params, "brand": None})
+            rows = cur.fetchall()
+    rows = [StationSummary(**{**r, "score": round(r["score"], 3)}) for r in rows]
 
     rows = [r for r in rows if r.score >= config.STATION_MIN_SCORE]
     if not rows:

@@ -1,7 +1,7 @@
 """geocode tool (ADR-002): turn "perto de X" into coordinates.
 
 Resolution order, cheapest first:
-  1. location shared by the browser / Telegram (no query)
+  1. location shared by the browser / Telegram (no query, or "here")
   2. local gazetteer, exact match      (municipalities > localities > postal codes)
   3. local gazetteer, fuzzy match      (pg_trgm, tolerates typos: "povoa de varzin")
   4. Nominatim, cached forever         (points of interest, addresses, and loose
@@ -25,6 +25,7 @@ from psycopg.types.json import Jsonb
 
 from agent import config
 from agent.tools.schemas import GeocodeResult, Location
+from agent.tools.text import clean_place, is_here
 
 log = logging.getLogger(__name__)
 
@@ -229,12 +230,13 @@ def geocode(conn: psycopg.Connection, query: str | None,
 
     Args:
         conn:   open database connection (autocommit, so cache writes persist).
-        query:  the place as the user wrote it, e.g. "NorteShopping"; None for "near me".
+        query:  the place as the user wrote it, e.g. "NorteShopping";
+                None, "here" or "perto de mim" for the user's own location.
         shared: (lat, lon) shared by the browser or Telegram, if any.
         http:   injectable HTTP client (tests); a default client is created otherwise.
     """
     # 1. "Near me": use the shared location, if there is one.
-    if not query or not query.strip():
+    if is_here(query):                  # None, "", "here", "aqui", "perto de mim"
         if shared is None:
             return GeocodeResult(status="not_found", query=None)
         lat, lon = shared
@@ -244,7 +246,7 @@ def geocode(conn: psycopg.Connection, query: str | None,
                              location=Location(label="A tua localização", lat=lat, lon=lon,
                                                source="shared"))
 
-    query = query.strip()
+    query = clean_place(query)          # "ao pé do NorteShopping" -> "NorteShopping"
 
     # 2-3. Local gazetteer: no external call. A confident match ends here.
     local = _from_gazetteer(conn, query)

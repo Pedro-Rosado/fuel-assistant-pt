@@ -148,12 +148,17 @@ def test_render_hours_and_services():
                                             price_eur=Decimal("1.999"), dgeg_updated_at=UPDATED,
                                             source="database_snapshot")],
                           details_as_of=UPDATED.date()))
-    text = "TYPE: answer\nO {station:5} ({address:5}) está {hours:5}. Tem {services:5}."
+    text = "TYPE: answer\nO {station:5} ({address:5}), {hours:5}. Tem {services:5}. Gasóleo a {price:5:2101}."
     assert validate(text, ev) == []
     final = render(text, ev)
-    assert "hoje: 07:00-23:00 (aberto agora)" in final.text
+    assert "07:00-23:00 (aberto agora)" in final.text
     assert "serviços registados na DGEG: WC, Cafetaria" in final.text
     assert any("recolha diária" in s for s in final.sources)      # snapshot price is flagged
+
+    # Hours only: the price note would be noise (no price is shown)
+    final = render("TYPE: answer\nO {station:5}: {hours:5}.", ev)
+    assert not any("recolha diária" in s for s in final.sources)
+    assert "DGEG" in final.sources[0]
 
 
 # -----------------------------------------------------------------------------

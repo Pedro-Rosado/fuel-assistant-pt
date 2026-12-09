@@ -15,7 +15,7 @@ from ingestion.config import LOCAL_TZ
 _UNIT = {"litre": "€/l", "kg": "€/kg", "m3": "€/m³"}
 
 SOURCE_DGEG = "Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)."
-SOURCE_SNAPSHOT = "Alguns preços são da última recolha diária: a DGEG não respondeu em direto."
+SOURCE_SNAPSHOT = "Alguns preços são da última recolha diária da DGEG (não confirmados em direto)."
 SOURCE_OSM = "Localização: © OpenStreetMap contributors."
 SOURCE_ORS = "Distâncias por estrada: © openrouteservice.org by HeiGIT."
 
@@ -66,11 +66,12 @@ def _worth(fact: WorthFact) -> str:
 
 
 def _hours(today: str | None, open_now: bool | None) -> str:
+    """Only the fact, no lead-in words: the model writes its own sentence around it."""
     if not today:
         return "horário não indicado na DGEG"
     state = {True: " (aberto agora)", False: " (fechado agora)", None: ""}[open_now]
-    return f"hoje: {today}{state}"
-
+    hours = today[0].lower() + today[1:]                  # "Aberto 24 horas" fits mid-sentence
+    return f"{hours}{state}"
 
 def _services(items: list[str]) -> str:
     return ("serviços registados na DGEG: " + ", ".join(items)) if items else "sem serviços registados na DGEG"
@@ -102,15 +103,20 @@ def _replace(ev: Evidence, kind: str, raw: str) -> str:
 
 
 # ----------------------------------------------------------------------------
-def sources_for(ev: Evidence) -> list[str]:
-    sources = []
-    if ev.has_data:
-        sources.append(SOURCE_DGEG)
-    if ev.used_snapshot:
+def sources_for(ev: Evidence, kinds: set[str]) -> list[str]:
+    """Sources for the facts actually SHOWN (`kinds` = tag kinds in the answer).
+
+    The snapshot note only matters if a price is shown; road distances only if a
+    distance, detour or worth-it value is shown.
+    """
+    if not kinds:                                         # no facts shown -> no sources
+        return []
+    sources = [SOURCE_DGEG]
+    if "price" in kinds and ev.used_snapshot:
         sources.append(SOURCE_SNAPSHOT)
     if ev.used_osm:
         sources.append(SOURCE_OSM)
-    if ev.used_ors:
+    if ev.used_ors and kinds & {"distance", "detour", "worth"}:
         sources.append(SOURCE_ORS)
     return sources
 
@@ -119,7 +125,7 @@ def render(text: str, ev: Evidence) -> FinalAnswer:
     """Turn validated model text into what the user sees."""
     rtype, body = split_type(text)
     rendered = TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2)), body)
-    sources = sources_for(ev)
+    sources = sources_for(ev, {kind for kind, _ in TAG.findall(body)})
     if sources:
         rendered = f"{rendered}\n\n_{' '.join(sources)}_"
     options = ev.ambiguous if rtype == "clarification" else []

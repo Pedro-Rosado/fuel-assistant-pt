@@ -34,6 +34,15 @@ def test_arguments_carry_their_descriptions():
     assert "gasoleo_simples" in params["fuel"]["description"]
 
 
+def test_place_and_origin_are_required():
+    """Models skip optional arguments; required ones are enforced by tool calling itself."""
+    nearby, route = (convert_to_openai_tool(t)["function"]["parameters"] for t in AGENT_TOOLS[:2])
+    assert list(nearby["properties"])[0] == "place"
+    assert "place" in nearby["required"]
+    assert {"destination", "origin"} <= set(route["required"])
+    assert '"here"' in nearby["properties"]["place"]["description"]
+
+
 def test_off_road_fuels_cannot_be_requested():
     assert 2150 not in FUELS.values()     # coloured (agricultural) diesel
     assert 2155 not in FUELS.values()     # heating diesel
@@ -106,7 +115,8 @@ def test_ambiguous_place_tells_the_model_to_ask(ctx):
 @needs_db
 def test_near_me_without_location_asks_for_it(ctx):
     reply = run_cheapest_nearby(ctx, None, "gasoleo_simples", 5)
-    assert reply["status"] == "not_found"
+    assert reply["status"] == "no_place"
+    assert "call this tool again with place" in reply["next"]   # the model can fix its own call
     assert ctx.evidence.missing_input
 
 
