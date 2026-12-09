@@ -55,3 +55,10 @@ DEFAULT_CONSUMPTION_L_100KM = 6.5
 
 # --- cheapest_on_route (ADR-002)
 ROUTE_CORRIDOR_KM = 2.0     # stations at most this far (straight line) from the route
+
+
+# --- find_station (ADR-002, step 7): score = word_similarity + 0.5 x similarity
+STATION_FOUND_SCORE = 0.7     # best match accepted when at least this good...
+STATION_FOUND_GAP = 0.1       # ...and this far ahead of the second one
+STATION_MIN_SCORE = 0.5       # below this, nothing is offered
+STATION_NEAR_RADIUS_KM = 25.0  # when a location is known, search only around it

@@ -3,12 +3,11 @@ validator (ADR-004) can check the answer against these values later."""
 
 from __future__ import annotations
 
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
-
-from datetime import datetime
-from decimal import Decimal
 
 
 class Location(BaseModel):
@@ -44,7 +43,6 @@ class GeocodeResult(BaseModel):
     candidates: list[Location] = Field(default_factory=list)
 
 
-
 class StationPrice(BaseModel):
     """One station's price for one fuel, exactly as DGEG published it."""
 
@@ -75,7 +73,6 @@ class LivePricesResult(BaseModel):
     attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"
 
 
-
 class RankedStation(StationPrice):
     """A station price plus its position in the answer."""
 
@@ -100,7 +97,6 @@ class CheapestNearbyResult(BaseModel):
     nearest: RankedStation | None               # reference for "is it worth it?" (ADR-002)
     attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"
 
-    
 
 class WorthItOption(BaseModel):
     """Is driving to one candidate station worth it versus the reference (nearest) station?"""
@@ -135,7 +131,6 @@ class WorthItResult(BaseModel):
     attribution: str | None = None
 
 
-
 class RouteStation(StationPrice):
     """A station along a route, with how far off the road it is."""
 
@@ -144,6 +139,7 @@ class RouteStation(StationPrice):
     off_route_km: float                         # straight line from the route
     detour_km: float | None                     # road: A->station->B minus A->B (None if unknown)
     detour_minutes: int | None
+    services: list[str] = Field(default_factory=list)   # e.g. Restaurante, Cafetaria, WC
 
 
 class CheapestOnRouteResult(BaseModel):
@@ -171,3 +167,69 @@ class CheapestOnRouteResult(BaseModel):
     message: str | None = None                  # why unavailable, or why detours are missing
     attribution: str = ("Fonte: DGEG (Direção-Geral de Energia e Geologia). "
                         "Rotas: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors")
+
+
+class StationSummary(BaseModel):
+    """A station candidate from a name search."""
+
+    station_id: int
+    name: str | None
+    brand: str | None
+    address: str | None
+    locality: str | None
+    municipality: str | None
+    district: str | None
+    lat: float | None
+    lon: float | None
+    score: float                                # match quality, 0..1.5 (higher is better)
+
+
+class FindStationResult(BaseModel):
+    """Outcome of finding a station by what the user called it ("a Galp da Boavista").
+
+    status:
+      found      -> `station` is the match
+      ambiguous  -> `candidates` to offer; the agent must ask (ADR-004)
+      not_found  -> nothing close enough
+    """
+
+    status: Literal["found", "ambiguous", "not_found"]
+    query: str
+    station: StationSummary | None = None
+    candidates: list[StationSummary] = Field(default_factory=list)
+
+
+class FuelPrice(BaseModel):
+    """One fuel's price at one station."""
+
+    fuel_id: int
+    fuel_name: str
+    unit: str
+    price_eur: Decimal
+    dgeg_updated_at: datetime
+    source: Literal["dgeg_live", "database_snapshot"]
+
+
+class StationDetails(BaseModel):
+    """Everything known about one station (ADR-002, step 7)."""
+
+    station_id: int
+    name: str | None
+    brand: str | None
+    station_type: str | None
+    usage: str | None                           # Pública / Privada
+    address: str | None
+    locality: str | None
+    postal_code: str | None
+    municipality: str | None
+    district: str | None
+    lat: float | None
+    lon: float | None
+    opening_hours: dict[str, str | None] | None  # weekdays / saturday / sunday / holiday
+    hours_today: str | None                     # the entry that applies today
+    open_now: bool | None                       # None = unknown format or no data; holidays not detected
+    services: list[str]
+    payment_methods: list[str]
+    prices: list[FuelPrice]                     # every fuel it sells
+    details_as_of: date                         # when these attributes were last confirmed
+    attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"

@@ -8,7 +8,9 @@ Steps (2 OpenRouteService calls, 1 DGEG call at most):
   4. ORS matrix for the `limit` cheapest:
          detour = d(A -> station) + d(station -> B) - d(A -> B)
      If this step fails, results are still returned, without detours.
-Results are ranked by price; each one carries its detour in km and minutes.
+Results are ranked by PRICE (ADR-002): the detour is information, not a penalty,
+because travellers pick their stop (e.g. lunch). Every result lists its DGEG services
+so the agent can point out which ones have a restaurant or café; none is filtered out.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from ingestion.dgeg_client import DgegClient
 # for metric distances, as geometry for the position along the line).
 _CORRIDOR_SQL = """
     SELECT s.station_id,
+           s.services,
            m.municipality_id,
            ST_LineLocatePoint(ST_SetSRID(ST_GeomFromGeoJSON(%(line)s), 4326), s.geom::geometry) AS fraction,
            ST_Distance(s.geom, ST_SetSRID(ST_GeomFromGeoJSON(%(line)s), 4326)::geography) / 1000 AS off_route_km
@@ -50,14 +53,14 @@ def cheapest_on_route(conn: psycopg.Connection, origin: Location, destination: L
     """Cheapest `limit` stations selling `fuel_id` near the driving route origin -> destination.
 
     Args:
-        conn:        database connection.
-        origin:      start (from geocode).
-        destination: end (from geocode).
-        fuel_id:     DGEG fuel code.
-        corridor_km: max straight-line distance from the route.
-        limit:       how many stations to return.
-        client:      injectable DGEG client (tests).
-        http:        injectable HTTP client for OpenRouteService (tests).
+        conn:         database connection.
+        origin:       start (from geocode).
+        destination:  end (from geocode).
+        fuel_id:      DGEG fuel code.
+        corridor_km:  max straight-line distance from the route.
+        limit:        how many stations to return.
+        client:       injectable DGEG client (tests).
+        http:         injectable HTTP client for OpenRouteService (tests).
     """
     base = dict(origin=origin, destination=destination, fuel_id=fuel_id, corridor_km=corridor_km)
 
@@ -121,6 +124,7 @@ def cheapest_on_route(conn: psycopg.Connection, origin: Location, destination: L
             off_route_km=round(corridor[p.station_id]["off_route_km"], 2),
             detour_km=detours.get(p.station_id, (None, None))[0],
             detour_minutes=detours.get(p.station_id, (None, None))[1],
+            services=corridor[p.station_id]["services"] or [],
         )
         for rank, p in enumerate(prices[:limit], start=1)
     ]

@@ -130,3 +130,12 @@ def test_matrix_failure_keeps_results_without_detours(conn):
     assert result.status == "ok"
     assert result.results and result.results[0].detour_km is None
     assert "Detours unavailable" in result.message
+
+
+def test_every_station_is_kept_and_carries_its_services(conn):
+    stations = _corridor_stations(conn, 2000)
+    http, _ = _fake_ors()
+    result = cheapest_on_route(conn, A, B, 2101, client=_fake_dgeg(stations), http=http)
+    # No filtering by services: the ranking is by price only (ADR-002)
+    assert len(result.results) == min(len(stations), 5)
+    assert all(isinstance(s.services, list) for s in result.results)
