@@ -1,0 +1,95 @@
+"""Grounding validator (ADR-004). Deterministic: no model involved.
+
+Returns a list of errors written for the model, so a retry can fix them.
+An empty list means the text may be rendered and shown.
+"""
+
+from __future__ import annotations
+
+import re
+
+from agent.answer.evidence import Evidence
+
+TYPES = ("answer", "clarification", "refusal", "unavailable")
+TAG = re.compile(r"\{([a-z]+):([^{}]*)\}")
+_TYPE_LINE = re.compile(r"^\s*TYPE:\s*([a-z_]+)\s*$", re.IGNORECASE)
+
+# Facts typed by hand outside tags: money, distances, durations, volumes, clock times.
+_FREE_FACT = re.compile(
+    r"(\d+(?:[.,]\d+)?\s*(?:€|eur\b|euros?\b|cêntimos?\b|km\b|min\b|minutos?\b|litros?\b|l\b|l/100))"
+    r"|(\b\d{1,2}[:h]\d{2}\b)",
+    re.IGNORECASE,
+)
+
+# Tag kind -> number of ids it takes
+_TAG_ARITY = {"station": 1, "price": 2, "distance": 1, "detour": 1, "worth": 1,
+              "hours": 1, "services": 1, "address": 1}
+_FACT_TAGS = {"price", "distance", "detour", "worth", "hours"}
+
+
+def split_type(text: str) -> tuple[str | None, str]:
+    """('answer', body) from 'TYPE: answer\\nbody'. Type is None if the line is missing."""
+    first, _, rest = text.lstrip().partition("\n")
+    match = _TYPE_LINE.match(first)
+    if not match:
+        return None, text
+    return match.group(1).lower(), rest.strip()
+
+
+def _check_tag(kind: str, args: list[str], ev: Evidence) -> str | None:
+    """None if the tag points at a real fact; otherwise the reason."""
+    if kind not in _TAG_ARITY:
+        return f"unknown tag kind '{kind}'; use one of {sorted(_TAG_ARITY)}"
+    if len(args) != _TAG_ARITY[kind] or not all(a.strip().isdigit() for a in args):
+        return f"malformed tag {{{kind}:{':'.join(args)}}}: expected {_TAG_ARITY[kind]} numeric id(s)"
+    ids = [int(a) for a in args]
+    sid = ids[0]
+    known = {
+        "station": sid in ev.stations,
+        "price": tuple(ids) in ev.prices,
+        "distance": sid in ev.distances,
+        "detour": sid in ev.detours and ev.detours[sid][0] is not None,
+        "worth": sid in ev.worth,
+        "hours": sid in ev.hours,
+        "services": sid in ev.services,
+        "address": bool(ev.stations.get(sid, {}).get("address")),
+    }[kind]
+    if not known:
+        return f"tag {{{kind}:{':'.join(args)}}} refers to data no tool returned in this turn"
+    return None
+
+
+def validate(text: str, ev: Evidence) -> list[str]:
+    """All the reasons `text` cannot be shown. [] = grounded."""
+    errors: list[str] = []
+
+    # Rule 4: the TYPE line
+    rtype, body = split_type(text)
+    if rtype is None:
+        errors.append("first line must be 'TYPE: answer|clarification|refusal|unavailable'")
+    elif rtype not in TYPES:
+        errors.append(f"invalid TYPE '{rtype}'; use one of {', '.join(TYPES)}")
+
+    # Rule 1: every tag points at evidence
+    tags = TAG.findall(body)
+    for kind, raw in tags:
+        reason = _check_tag(kind, raw.split(":"), ev)
+        if reason:
+            errors.append(reason)
+
+    # Rule 2: no facts typed by hand outside tags
+    for match in _FREE_FACT.finditer(TAG.sub(" ", body)):
+        errors.append(f"'{match.group(0).strip()}' is typed by hand; use a tag instead")
+
+    # Rule 3: the type is consistent with the evidence
+    kinds = {k for k, _ in tags}
+    if rtype == "clarification" and not (ev.ambiguous or ev.missing_input or not ev.has_data):
+        errors.append("TYPE clarification, but the tools returned an unambiguous result: answer it")
+    if rtype == "refusal" and kinds & _FACT_TAGS:
+        errors.append("TYPE refusal must not contain price, distance, detour, worth or hours tags")
+    if rtype == "unavailable" and not ev.unavailable:
+        errors.append("TYPE unavailable, but no tool reported unavailable data")
+    if rtype == "answer" and not tags and ev.has_data:
+        errors.append("TYPE answer with tool data but no tags: cite the stations with tags")
+
+    return errors
