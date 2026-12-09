@@ -42,3 +42,13 @@ LIVE_CACHE_TTL_S = 30 * 60  # a price read from DGEG is reused for 30 minutes
 DEFAULT_RADIUS_KM = 5.0
 MAX_RADIUS_KM = 50.0
 DEFAULT_RESULTS = 5
+
+
+# --- OpenRouteService (free plan: 2,000 directions/day, 500 matrix/day; ADR-002)
+ORS_API_KEY = os.getenv("ORS_API_KEY")
+ORS_BASE_URL = "https://api.heigit.org/openrouteservice/v2"   # api.openrouteservice.org is deprecated
+ORS_ATTRIBUTION = "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors"
+
+# --- worth_it defaults (ADR-002): always stated in the answer, replaced by the user's values
+DEFAULT_LITRES = 40.0
+DEFAULT_CONSUMPTION_L_100KM = 6.5

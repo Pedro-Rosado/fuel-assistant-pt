@@ -99,3 +99,37 @@ class CheapestNearbyResult(BaseModel):
     results: list[RankedStation]                # cheapest first, at most `limit`
     nearest: RankedStation | None               # reference for "is it worth it?" (ADR-002)
     attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"
+
+    
+
+class WorthItOption(BaseModel):
+    """Is driving to one candidate station worth it versus the reference (nearest) station?"""
+
+    station: RankedStation
+    price_difference_eur: Decimal               # reference price - candidate price, per unit
+    savings_eur: Decimal                        # litres x price difference
+    extra_km: float                             # extra road km, round trip, vs the reference
+    extra_minutes: int                          # extra driving time, round trip (shown, not priced)
+    fuel_cost_eur: Decimal                      # fuel burnt on the extra km, at the candidate price
+    net_eur: Decimal                            # savings - fuel cost
+    worth_it: bool                              # net > 0 (money only; the user weighs the time)
+
+
+class WorthItResult(BaseModel):
+    """Answer to "compensa ir lá?" for one or more candidate stations.
+
+    status:
+      ok           -> `options` computed with road distances (OpenRouteService)
+      unavailable  -> road distances could not be obtained; the agent must not guess
+    """
+
+    status: Literal["ok", "unavailable"]
+    origin: Location
+    reference: RankedStation                    # the nearest station: no detour
+    litres: float                               # assumption or the user's value
+    consumption_l_100km: float                  # assumption or the user's value
+    round_trip: bool = True                     # extra km/min count going there and back
+    distance_kind: Literal["road"] = "road"
+    options: list[WorthItOption] = Field(default_factory=list)
+    message: str | None = None                  # why it is unavailable
+    attribution: str | None = None
