@@ -107,57 +107,60 @@ def main() -> int:
     }
     client = DgegClient()
     try:
-        with psycopg.connect(config.DATABASE_URL) as conn:
-            # --- 1. Prices -----------------------------------------------------
-            fuels = client.fuel_types()
-            rows_by_fuel: dict[int, list[PriceRow]] = {}
-            raw_by_fuel: dict[int, list[dict[str, Any]]] = {}
-            for fuel in fuels:
-                rows_by_fuel[fuel.fuel_id], raw_by_fuel[fuel.fuel_id] = \
-                    client.prices_for_fuel(fuel.fuel_id)
-            prices = dedupe_prices(rows_by_fuel)
-            basics = station_basics(rows_by_fuel)
-            run["n_prices"], run["n_stations"] = len(prices), len(basics)
-            log.info("Fetched %s prices for %s stations", len(prices), len(basics))
+                # --- 1. Prices (API only, no database connection open) ------------------
+        fuels = client.fuel_types()
+        rows_by_fuel: dict[int, list[PriceRow]] = {}
+        raw_by_fuel: dict[int, list[dict[str, Any]]] = {}
+        for fuel in fuels:
+            rows_by_fuel[fuel.fuel_id], raw_by_fuel[fuel.fuel_id] = \
+                client.prices_for_fuel(fuel.fuel_id)
+        prices = dedupe_prices(rows_by_fuel)
+        basics = station_basics(rows_by_fuel)
+        run["n_prices"], run["n_stations"] = len(prices), len(basics)
+        log.info("Fetched %s prices for %s stations", len(prices), len(basics))
 
-            # --- 2. Quality gate ----------------------------------------------
+        # --- 2. Short read-only connection: quality gate + known details -------
+        # Autocommit, so no transaction stays open; closed before the slow API phase.
+        with psycopg.connect(config.DATABASE_URL, autocommit=True) as conn:
             previous = load.last_successful_price_count(conn)
-            if previous and len(prices) < config.MIN_ROWS_RATIO * previous:
-                run["status"] = "failed_gate"
-                run["message"] = f"{len(prices)} prices vs {previous} last success"
-                raise DgegError(run["message"])
-
-            # --- 3. Station details -------------------------------------------
             known = load.current_station_details(conn)
-            to_fetch = stations_needing_details(sorted(basics), known, run_day)
-            details, raw_details = {}, {}
-            for station_id in to_fetch:
-                try:
-                    details[station_id], raw_details[station_id] = client.station_detail(station_id)
-                except DgegError as exc:        # one bad station must not stop the day
-                    log.warning("Details failed for station %s: %s", station_id, exc)
-            run["n_details"] = len(details)
-            log.info("Fetched details for %s of %s stations", len(details), len(to_fetch))
+        if previous and len(prices) < config.MIN_ROWS_RATIO * previous:
+            run["status"] = "failed_gate"
+            run["message"] = f"{len(prices)} prices vs {previous} last success"
+            raise DgegError(run["message"])
 
-            stations = []
-            for station_id, record in basics.items():
-                if station_id in details:
-                    record = {**record, **details[station_id].model_dump()}
-                elif station_id in known:
-                    record = {**record, **known[station_id]}
-                else:
-                    record = {**record, "usage": None, "opening_hours": None,
-                              "services": None, "payment_methods": None}
-                stations.append({**record, "attr_hash": attr_hash(record)})
+        # --- 3. Station details (can take ~1 h on the first run) ---------------
+        to_fetch = stations_needing_details(sorted(basics), known, run_day)
+        details, raw_details = {}, {}
+        for station_id in to_fetch:
+            try:
+                details[station_id], raw_details[station_id] = client.station_detail(station_id)
+            except DgegError as exc:        # one bad station must not stop the day
+                log.warning("Details failed for station %s: %s", station_id, exc)
+        run["n_details"] = len(details)
+        log.info("Fetched details for %s of %s stations", len(details), len(to_fetch))
 
-            # --- 4. One transaction for all writes ----------------------------
+        stations = []
+        for station_id, record in basics.items():
+            if station_id in details:
+                record = {**record, **details[station_id].model_dump()}
+            elif station_id in known:
+                record = {**record, **known[station_id]}
+            else:
+                record = {**record, "usage": None, "opening_hours": None,
+                          "services": None, "payment_methods": None}
+            stations.append({**record, "attr_hash": attr_hash(record)})
+
+        # --- 4. Fresh connection, one explicit transaction for all writes ------
+        # Autocommit + conn.transaction() sends a real BEGIN/COMMIT (not a SAVEPOINT).
+        with psycopg.connect(config.DATABASE_URL, autocommit=True) as conn:
             with conn.transaction():
                 load.upsert_fuels(conn, fuels)
                 counts = load.apply_day(conn, run_day, stations, prices)
                 run.update(status="success", finished_at=datetime.now(timezone.utc),
                            message=json.dumps(counts))
                 load.record_run(conn, run)
-            log.info("Database updated: %s", counts)
+        log.info("Database updated: %s", counts)
 
         # --- 5. Raw layer (after the DB commit; a failure still fails the job) -
         raw_store.upload_raw(run_day, run["started_at"], raw_by_fuel, raw_details)
