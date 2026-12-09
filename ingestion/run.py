@@ -6,6 +6,7 @@ Steps
   3. Fetch station details for new stations, stations without details,
      and today's weekly rotation bucket.
   4. Apply fuels, SCD2 stations and change-only prices in ONE transaction.
+     4b. Housekeeping: delete idle conversations (never fails the job).
   5. Upload the raw payloads to Hugging Face.
   6. Write a small run log (committed by the workflow so the repo stays active).
 Exit code 1 on any failure, so GitHub Actions sends an email.
@@ -107,7 +108,7 @@ def main() -> int:
     }
     client = DgegClient()
     try:
-                # --- 1. Prices (API only, no database connection open) ------------------
+        # --- 1. Prices (API only, no database connection open) ------------------
         fuels = client.fuel_types()
         municipalities = client.municipalities()
         rows_by_fuel: dict[int, list[PriceRow]] = {}
@@ -164,6 +165,13 @@ def main() -> int:
                            message=json.dumps(counts))
                 load.record_run(conn, run)
         log.info("Database updated: %s", counts)
+
+        # --- 4b. Housekeeping (ADR-003): never fails the day's collection -------
+        try:
+            with psycopg.connect(config.DATABASE_URL, autocommit=True) as conn:
+                log.info("Purged %s idle conversations", load.purge_conversations(conn))
+        except Exception:  # noqa: BLE001 - e.g. the conversation table is missing on a branch
+            log.warning("Conversation purge failed", exc_info=True)
 
         # --- 5. Raw layer (after the DB commit; a failure still fails the job) -
         raw_store.upload_raw(run_day, run["started_at"], raw_by_fuel, raw_details)

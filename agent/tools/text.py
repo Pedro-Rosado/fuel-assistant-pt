@@ -44,6 +44,12 @@ def clean_place(query: str) -> str:
     return cleaned or query.strip()
 
 
+def place_key(text: str) -> str:
+    """Comparable form of a place label: 'São Pedro (Arganil)' and 'São Pedro, Arganil'
+    both become 'sao pedro arganil'."""
+    return " ".join(re.sub(r"[(),;]", " ", fold(text)).split())
+
+
 def clean_station(query: str) -> str:
     """'a bp da circunvalação' -> 'bp circunvalação'."""
     words = [w for w in re.split(r"\s+", query.strip(" ?!.,")) if w and w.lower() not in _STOPWORDS]

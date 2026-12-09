@@ -79,6 +79,7 @@ def test_defaults_are_used_and_reported():
     result = worth_it(ORIGIN, REFERENCE, [CHEAP_FAR], http=http)
     assert result.litres == config.DEFAULT_LITRES
     assert result.consumption_l_100km == config.DEFAULT_CONSUMPTION_L_100KM
+    assert result.litres_assumed and result.consumption_assumed     # the answer must say so
 
 
 def test_one_matrix_call_with_lon_lat_order_and_key():

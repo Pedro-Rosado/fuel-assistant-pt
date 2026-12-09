@@ -13,6 +13,9 @@ Two failure types, two remedies:
   * availability (429, 5xx, timeout): ModelFallbackMiddleware, inside the rung;
     if every provider of a rung fails, the exception sends us to the next rung.
   * quality (validator rejects): retry once with the errors, then the next rung.
+
+Single-turn on purpose: memory lives in agent/conversation.py, so evaluations can
+call `ask` one question at a time.
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ class Trace:
 class AssistantReply:
     answer: FinalAnswer
     trace: Trace
+    model_text: str | None = None        # the validated text WITH tags (None = fallback); for memory
 
 
 def _final_text(messages: list[BaseMessage]) -> str:
@@ -98,6 +102,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
     trace = Trace()
     ladder = ladder if ladder is not None else load_ladder()
     ctx = context or AgentContext(conn=conn, shared_location=shared_location)
+    ctx.question = question                      # tools check numbers the model says the user gave
     base = list(history or []) + [HumanMessage(question)]
 
     for rung in ladder:
@@ -113,14 +118,15 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
                 log.warning("Rung %s attempt %s failed: %s", rung.name, attempt, exc)
                 break                            # availability problem: go to the next rung
 
+            new = result["messages"][len(messages):]          # a retry returns the old messages too
             trace.tool_calls += [f"{c['name']}({', '.join(f'{k}={v!r}' for k, v in c['args'].items())})"
-                                 for m in result["messages"] if isinstance(m, AIMessage) for c in m.tool_calls]
+                                 for m in new if isinstance(m, AIMessage) for c in m.tool_calls]
             text = _final_text(result["messages"])
             errors = validate(text, ctx.evidence)
             if not errors:
                 trace.rung = rung.name
                 trace.seconds = round(time.monotonic() - started, 2)
-                return AssistantReply(render(text, ctx.evidence), trace)
+                return AssistantReply(render(text, ctx.evidence), trace, model_text=text)
 
             trace.rejections.append(errors)
             log.info("Rung %s attempt %s rejected: %s", rung.name, attempt, errors)

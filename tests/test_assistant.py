@@ -97,6 +97,7 @@ def test_rejected_answer_is_retried_with_the_errors(env):
     reply = ask("gasóleo barato em Matosinhos", conn, ladder=[_rung("medium", model)], context=ctx)
 
     assert reply.trace.attempts == 2 and reply.trace.rung == "medium"
+    assert len(reply.trace.tool_calls) == 1                          # the retry does not repeat the search
     assert any("typed by hand" in e for e in reply.trace.rejections[0])
     assert "1,85" not in reply.answer.text                          # the invented price never shows
 

@@ -26,6 +26,14 @@ _TAG_ARITY = {"station": 1, "price": 2, "distance": 1, "detour": 1, "worth": 1,
               "hours": 1, "services": 1, "address": 1}
 _FACT_TAGS = {"price", "distance", "detour", "worth", "hours"}
 
+# Conversation memory keeps past answers WITHOUT facts: each tag becomes a placeholder.
+# Defined here (not in render.py) so the validator can reject a model that copies them.
+PLACEHOLDERS = {"price": "[preço]", "distance": "[distância]", "detour": "[desvio]", "worth": "[poupança]",
+                "hours": "[horário]", "services": "[serviços]", "address": "[morada]"}
+# Any [bracketed text]: our placeholders, or ones the model invents by imitation
+# ("[avaliação de compensação]"). Markdown links "[text](url)" are not matched.
+_BRACKETS = re.compile(r"\[[^\[\]\n]{1,60}\](?!\()")
+
 
 def split_type(text: str) -> tuple[str | None, str]:
     """('answer', body) from 'TYPE: answer\\nbody'. Type is None if the line is missing."""
@@ -80,6 +88,15 @@ def validate(text: str, ev: Evidence) -> list[str]:
     # Rule 2: no facts typed by hand outside tags
     for match in _FREE_FACT.finditer(TAG.sub(" ", body)):
         errors.append(f"'{match.group(0).strip()}' is typed by hand; use a tag instead")
+
+    # Rule 5: placeholders copied (or imitated) from the conversation history are not facts
+    for match in _BRACKETS.finditer(body):
+        errors.append(f"'{match.group(0)}' is a placeholder, not data; call the tool again and use a tag")
+
+    # Rule 6: an answer needs this turn's tool results; earlier answers are not data
+    if rtype == "answer" and not ev.results:
+        errors.append("TYPE answer, but no tool was called in this turn: call the tool for fresh data "
+                      "(earlier answers in the conversation are not data)")
 
     # Rule 3: the type is consistent with the evidence
     kinds = {k for k, _ in tags}

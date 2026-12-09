@@ -26,9 +26,17 @@ class PriceFact:
 
 @dataclass
 class WorthFact:
+    """One "compensa?" option with everything the answer must state: from where,
+    compared with which station, and which values were assumed."""
+
     option: WorthItOption
     litres: float
     consumption: float
+    litres_assumed: bool
+    consumption_assumed: bool
+    reference_name: str              # the nearest station, the comparison
+    origin_label: str                # where the trip starts
+    origin_is_user: bool             # the user's shared location
 
 
 @dataclass
@@ -45,6 +53,7 @@ class Evidence:
 
     # Signals for the response type and the fallback
     ambiguous: list[str] = field(default_factory=list)               # options to offer
+    pending_place: GeocodeResult | None = None                       # ambiguous place, with coordinates
     missing_input: bool = False                                      # e.g. no location at all
     unavailable: list[str] = field(default_factory=list)             # why data is missing
     used_osm: bool = False
@@ -70,6 +79,7 @@ class Evidence:
         if isinstance(result, GeocodeResult):
             if result.status == "ambiguous":
                 self.ambiguous = [c.label for c in result.candidates]
+                self.pending_place = result    
             elif result.status == "not_found":
                 self.missing_input = True
             elif result.status == "out_of_coverage":
@@ -117,7 +127,11 @@ class Evidence:
                 self.unavailable.append(result.message or "road distances unavailable")
             for o in result.options:
                 self._station(o.station.station_id, name=o.station.station_name, brand=o.station.brand)
-                self.worth[o.station.station_id] = WorthFact(o, result.litres, result.consumption_l_100km)
+                self.worth[o.station.station_id] = WorthFact(
+                    option=o, litres=result.litres, consumption=result.consumption_l_100km,
+                    litres_assumed=result.litres_assumed, consumption_assumed=result.consumption_assumed,
+                    reference_name=result.reference.station_name, origin_label=result.origin.label,
+                    origin_is_user=result.origin.source == "shared")
 
         elif isinstance(result, StationDetails):
             self._station(result.station_id, name=result.name, brand=result.brand, address=result.address,

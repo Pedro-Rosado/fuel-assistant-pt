@@ -8,8 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from agent.answer.evidence import Evidence, PriceFact, WorthFact, _num
-from agent.answer.validate import TAG, split_type
-from agent import config
+from agent.answer.validate import PLACEHOLDERS, TAG, split_type
 from ingestion.config import LOCAL_TZ
 
 _UNIT = {"litre": "€/l", "kg": "€/kg", "m3": "€/m³"}
@@ -55,14 +54,26 @@ def _detour(km: float, minutes: int | None) -> str:
 
 
 def _worth(fact: WorthFact) -> str:
+    """The whole comparison, so the answer always says from where and against which station:
+    'poupas 3,81 € líquidos face ao GALP X (o mais perto de São Pedro (Arganil)), ...'"""
     o = fact.option
-    assumed = (fact.litres == config.DEFAULT_LITRES or fact.consumption == config.DEFAULT_CONSUMPTION_L_100KM)
-    basis = f"{_num(fact.litres, 0)} l, {_num(fact.consumption, 1)} l/100 km{' assumidos' if assumed else ''}"
+    origin = "de ti" if fact.origin_is_user else f"de {fact.origin_label}"
+    versus = f"face ao **{fact.reference_name.strip()}** (o mais perto {origin})"
     if o.worth_it:
-        return (f"poupas **{_num(o.net_eur, 2)} €** líquidos ({basis}), "
+        text = (f"poupas **{_num(o.net_eur, 2)} €** líquidos {versus}, "
                 f"mais {o.extra_minutes} min de caminho (ida e volta)")
-    return (f"**não compensa**: poupas {_num(o.savings_eur, 2)} € no preço mas gastas "
-            f"{_num(o.fuel_cost_eur, 2)} € no desvio ({basis}), mais {o.extra_minutes} min")
+    else:
+        text = (f"**não compensa** {versus}: poupas {_num(o.savings_eur, 2)} € no preço mas gastas "
+                f"{_num(o.fuel_cost_eur, 2)} € no desvio, mais {o.extra_minutes} min (ida e volta)")
+    return f"{text}; {_basis(fact)}"
+
+
+def _basis(fact: WorthFact) -> str:
+    """'contas com 40 l e 6,5 l/100 km (valores assumidos)': assumed values are always named."""
+    values = f"{_num(fact.litres, 0)} l e {_num(fact.consumption, 1)} l/100 km"
+    assumed = {(True, True): " (valores assumidos)", (True, False): " (litros assumidos)",
+               (False, True): " (consumo assumido)", (False, False): ""}
+    return f"contas com {values}{assumed[(fact.litres_assumed, fact.consumption_assumed)]}"
 
 
 def _hours(today: str | None, open_now: bool | None) -> str:
@@ -72,6 +83,7 @@ def _hours(today: str | None, open_now: bool | None) -> str:
     state = {True: " (aberto agora)", False: " (fechado agora)", None: ""}[open_now]
     hours = today[0].lower() + today[1:]                  # "Aberto 24 horas" fits mid-sentence
     return f"{hours}{state}"
+
 
 def _services(items: list[str]) -> str:
     return ("serviços registados na DGEG: " + ", ".join(items)) if items else "sem serviços registados na DGEG"
@@ -130,3 +142,28 @@ def render(text: str, ev: Evidence) -> FinalAnswer:
         rendered = f"{rendered}\n\n_{' '.join(sources)}_"
     options = ev.ambiguous if rtype == "clarification" else []
     return FinalAnswer(type=rtype, text=rendered, options=options, sources=sources)
+
+
+# ----------------------------------------------------------------------------
+# Conversation memory (ADR-003)
+# ----------------------------------------------------------------------------
+FALLBACK_MEMORY = "[resposta automática com os resultados das ferramentas]"
+
+
+def memory_text(text: str, ev: Evidence) -> str:
+    """The answer as the conversation remembers it: station NAMES kept, facts removed.
+
+    "O mais barato é o {station:111}, a {price:111:2101}."
+        -> "O mais barato é o PETROPRIX Matosinhos 2, a [preço]."
+    The next turn understands "compensa ir lá?" but has no old price to copy, and no
+    old id to put in a tag (this turn's evidence would not contain it).
+    """
+    rtype, body = split_type(text)
+
+    def plain(match) -> str:
+        kind, raw = match.group(1), match.group(2)
+        if kind == "station":
+            return _station(ev, int(raw.split(":")[0])).strip("*")      # name without bold
+        return PLACEHOLDERS.get(kind, "[...]")
+
+    return f"TYPE: {rtype}\n{TAG.sub(plain, body)}"

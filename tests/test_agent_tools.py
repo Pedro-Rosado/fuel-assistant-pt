@@ -11,11 +11,12 @@ import pytest
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from agent import config as agent_config
-from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, run_check_worth_it,
+from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, _resolve, _said, run_check_worth_it,
                                run_cheapest_nearby, run_station_info)
 from agent.tools import live_prices as lp
 from ingestion import config as ingestion_config
 from ingestion.dgeg_client import DgegClient
+from agent.tools.schemas import Location
 
 needs_db = pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -47,6 +48,26 @@ def test_off_road_fuels_cannot_be_requested():
     assert 2150 not in FUELS.values()     # coloured (agricultural) diesel
     assert 2155 not in FUELS.values()     # heating diesel
 
+
+@pytest.mark.parametrize("value, question, expected", [
+    (50, "compensa ir lá?", None),                       # invented by the model -> default
+    (60, "compensa ir lá? vou meter 60 litros", 60),     # the user said it
+    (5.8, "o meu carro gasta 5,8 aos 100", 5.8),         # Portuguese decimal comma
+    (None, "compensa?", None),
+])
+
+def test_only_numbers_the_user_wrote_are_used(value, question, expected):
+    assert _said(value, question) == expected
+
+ARGANIL = Location(label="São Pedro (Arganil)", lat=40.21, lon=-8.05, source="gazetteer")
+
+
+@pytest.mark.parametrize("place", ["São Pedro (Arganil)", "São Pedro, Arganil", "São Pedro", "perto de São Pedro"])
+def test_known_place_is_reused_without_asking_again(place):
+    ctx = AgentContext(conn=None, known_places=[ARGANIL])       # conn=None: no geocoding may happen
+    result = _resolve(ctx, place)
+    assert result.status == "found" and result.location == ARGANIL
+    assert ctx.evidence.results == [result]                     # still recorded as evidence
 
 # -----------------------------------------------------------------------------
 # Behaviour (database + fakes)
@@ -128,11 +149,19 @@ def test_worth_it_requires_a_search_first(ctx):
 @needs_db
 def test_worth_it_after_search(ctx):
     run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
-    reply = run_check_worth_it(ctx, None, 40, None)
+    ctx.question = "compensa? vou meter 60 litros"
+    reply = run_check_worth_it(ctx, None, 60, 7.5)          # 60 was said, 7.5 was invented
     assert reply["status"] == "ok"
-    assert reply["litres"] == 40
+    assert reply["litres"] == 60 and not reply["litres_assumed"]
+    assert reply["consumption_l_100km"] == 6.5 and reply["consumption_assumed"]
     assert all("extra_minutes" in o for o in reply["options"])
 
+@needs_db
+def test_worth_it_with_invented_ids_says_which_exist(ctx):
+    run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
+    reply = run_check_worth_it(ctx, [12345, 67890], None, None)
+    assert reply["status"] == "error"
+    assert str(ctx.last_nearby.results[0].station_id) in reply["next"]
 
 @needs_db
 def test_station_info_card(ctx):

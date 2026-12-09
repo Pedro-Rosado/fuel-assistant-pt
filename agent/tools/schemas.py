@@ -124,6 +124,8 @@ class WorthItResult(BaseModel):
     reference: RankedStation                    # the nearest station: no detour
     litres: float                               # assumption or the user's value
     consumption_l_100km: float                  # assumption or the user's value
+    litres_assumed: bool = False                # True = DEFAULT_LITRES (the user gave none)
+    consumption_assumed: bool = False           # True = DEFAULT_CONSUMPTION_L_100KM
     round_trip: bool = True                     # extra km/min count going there and back
     distance_kind: Literal["road"] = "road"
     options: list[WorthItOption] = Field(default_factory=list)

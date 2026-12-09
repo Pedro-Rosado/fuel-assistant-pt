@@ -16,6 +16,7 @@ Three design rules, because these signatures and docstrings ARE part of the prom
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -29,8 +30,10 @@ from agent.tools.cheapest_on_route import cheapest_on_route
 from agent.tools.geocode import geocode
 from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location
 from agent.tools.stations import find_station, station_details
+from agent.tools.text import clean_place, is_here, place_key
 from agent.tools.worth_it import worth_it
 from ingestion.dgeg_client import DgegClient
+
 
 log = logging.getLogger(__name__)
 
@@ -64,9 +67,11 @@ class AgentContext:
     One per request; tools read and update it through `runtime.context`."""
 
     conn: psycopg.Connection
+    question: str = ""                                   # the user's message: checks what the model claims they said
     evidence: Evidence = field(default_factory=Evidence)
     shared_location: tuple[float, float] | None = None   # (lat, lon) from the browser / Telegram
     last_nearby: CheapestNearbyResult | None = None      # what check_worth_it compares against
+    known_places: list[Location] = field(default_factory=list)   # the user's click, then places of this conversation
     dgeg: DgegClient | None = None                       # injectable clients (tests)
     http: httpx.Client | None = None
 
@@ -74,8 +79,25 @@ class AgentContext:
 # -----------------------------------------------------------------------------
 # Helpers
 # -----------------------------------------------------------------------------
+def _known(ctx: AgentContext, place: str | None) -> Location | None:
+    """A place this conversation already resolved: never ask "qual deles?" twice.
+
+    Matches the label as the app wrote it ("São Pedro (Arganil)"), as the model
+    rewrites it ("São Pedro, Arganil"), or just its first words ("São Pedro").
+    """
+    if is_here(place):
+        return None
+    key = place_key(clean_place(place))
+    return next((loc for loc in ctx.known_places
+                 if place_key(loc.label) == key or place_key(loc.label).startswith(key + " ")), None)
+
+
 def _resolve(ctx: AgentContext, place: str | None) -> GeocodeResult:
-    result = geocode(ctx.conn, place, shared=ctx.shared_location, http=ctx.http)
+    known = _known(ctx, place)
+    if known is not None:
+        result = GeocodeResult(status="found", query=place, location=known)
+    else:
+        result = geocode(ctx.conn, place, shared=ctx.shared_location, http=ctx.http)
     ctx.evidence.add(result)
     return result
 
@@ -96,6 +118,21 @@ def _not_found_reply(result: GeocodeResult, what: str = "place") -> dict[str, An
                          "TYPE: clarification and ask where (town, postal code or share the location).")}
     return {"status": "not_found", "what": what,
             "next": "Reply with TYPE: clarification and ask for a town, postal code or the shared location."}
+
+
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _said(value: float | None, text: str) -> float | None:
+    """`value` only if the user actually wrote that number; otherwise None (the default is used).
+
+    "only if the user said it" is an instruction a model can ignore (it invented 50 litres):
+    here it is checked against the user's own words.
+    """
+    if value is None:
+        return None
+    written = {float(n.replace(",", ".")) for n in _NUMBER.findall(text)}
+    return value if any(abs(value - n) < 1e-9 for n in written) else None
 
 
 def _safe(fn):
@@ -157,26 +194,32 @@ def run_cheapest_on_route(ctx: AgentContext, destination: str, origin: str | Non
                       "services": s.services} for s in result.results],
     }
 
-
 @_safe
 def run_check_worth_it(ctx: AgentContext, station_ids: list[int] | None, litres: float | None,
                        consumption_l_100km: float | None) -> dict[str, Any]:
     nearby = ctx.last_nearby
     if nearby is None or nearby.nearest is None:
         return {"status": "error", "next": "Call find_cheapest_nearby first; worth-it compares against its results."}
+    if nearby not in ctx.evidence.results:   # search from an earlier turn: its stations become citable
+        ctx.evidence.add(nearby)
     candidates = [s for s in nearby.results if not station_ids or s.station_id in station_ids]
-    result = worth_it(nearby.location, nearby.nearest, candidates, litres=litres,
-                      consumption_l_100km=consumption_l_100km, http=ctx.http)
+    if not candidates:                       # invented ids (e.g. 12345): say which ones exist
+        return {"status": "error",
+                "next": f"Unknown station_ids. Use ids from the last search "
+                        f"{[s.station_id for s in nearby.results]}, or omit station_ids."}
+    result = worth_it(nearby.location, nearby.nearest, candidates,
+                      litres=_said(litres, ctx.question),                    # invented values -> defaults
+                      consumption_l_100km=_said(consumption_l_100km, ctx.question), http=ctx.http)
     ctx.evidence.add(result)
     if result.status == "unavailable":
         return {"status": "unavailable", "next": "Reply with TYPE: unavailable: road distances failed."}
     return {
         "status": "ok", "reference_station_id": nearby.nearest.station_id,
-        "litres": result.litres, "consumption_l_100km": result.consumption_l_100km,
+        "litres": result.litres, "litres_assumed": result.litres_assumed,
+        "consumption_l_100km": result.consumption_l_100km, "consumption_assumed": result.consumption_assumed,
         "options": [{"station_id": o.station.station_id, "worth_it": o.worth_it, "net_eur": str(o.net_eur),
                      "extra_minutes": o.extra_minutes} for o in result.options],
     }
-
 
 @_safe
 def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str | None) -> dict[str, Any]:

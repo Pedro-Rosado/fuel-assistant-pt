@@ -273,3 +273,23 @@ def apply_day(conn: psycopg.Connection, run_day: date,
             cur.execute(sql, params)
             counts[f"price_step{i}"] = cur.rowcount
     return counts
+
+
+
+# -----------------------------------------------------------------------------
+# Housekeeping: conversation memory (ADR-003)
+# -----------------------------------------------------------------------------
+_PURGE_CONVERSATIONS_SQL = """
+    DELETE FROM conversation
+    WHERE updated_at < now() - interval '1 day'
+"""
+
+
+def purge_conversations(conn: psycopg.Connection) -> int:
+    """Delete conversations idle for more than a day. Returns how many.
+
+    The agent already ignores conversations idle for over 1 hour (agent/memory.py);
+    this only stops the table from growing. Plain SQL here, so the ingestion job
+    does not import the agent.
+    """
+    return conn.execute(_PURGE_CONVERSATIONS_SQL).rowcount

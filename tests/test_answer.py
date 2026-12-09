@@ -6,9 +6,10 @@ from decimal import Decimal
 
 import pytest
 
-from agent.answer import Evidence, fallback, render, validate
+from agent.answer import Evidence, fallback, memory_text, render, validate
 from agent.tools.schemas import (CheapestNearbyResult, GeocodeResult, Location, RankedStation,
                                  StationDetails, FuelPrice, WorthItOption, WorthItResult)
+
 
 UPDATED = datetime(2026, 12, 7, 23, 5, tzinfo=timezone.utc)      # 23:05 in Lisbon (winter)
 HERE = Location(label="NorteShopping", lat=41.18, lon=-8.65, source="nominatim")
@@ -131,10 +132,21 @@ def test_render_worth_it_shows_minutes_not_priced(ev):
                            extra_km=10.7, extra_minutes=12, fuel_cost_eur=Decimal("1.33"),
                            net_eur=Decimal("5.15"), worth_it=True)
     ev.add(WorthItResult(status="ok", origin=HERE, reference=NEAR, litres=40, consumption_l_100km=6.5,
-                         options=[option]))
+                         litres_assumed=True, consumption_assumed=True, options=[option]))
     final = render("TYPE: answer\nNo {station:111} {worth:111}.", ev)
-    assert "poupas **5,15 €** líquidos (40 l, 6,5 l/100 km assumidos), mais 12 min" in final.text
+    assert ("poupas **5,15 €** líquidos face ao **GALP NORTE SHOPPING** (o mais perto de NorteShopping), "
+            "mais 12 min de caminho (ida e volta); contas com 40 l e 6,5 l/100 km (valores assumidos)") in final.text
     assert any("openrouteservice" in s for s in final.sources)
+
+
+def test_worth_it_names_only_the_assumed_values(ev):
+    option = WorthItOption(station=CHEAP, price_difference_eur=Decimal("0.162"), savings_eur=Decimal("9.72"),
+                           extra_km=10.7, extra_minutes=12, fuel_cost_eur=Decimal("1.33"),
+                           net_eur=Decimal("8.39"), worth_it=True)
+    ev.add(WorthItResult(status="ok", origin=HERE, reference=NEAR, litres=60, consumption_l_100km=6.5,
+                         litres_assumed=False, consumption_assumed=True, options=[option]))
+    final = render("TYPE: answer\n{worth:111}", ev)
+    assert "contas com 60 l e 6,5 l/100 km (consumo assumido)" in final.text
 
 
 def test_render_hours_and_services():
@@ -176,3 +188,33 @@ def test_fallback_asks_when_nothing_is_known():
     ev.add(GeocodeResult(status="not_found", query=None))
     final = fallback(ev)
     assert final.type == "clarification"
+
+# -----------------------------------------------------------------------------
+# Conversation memory (ADR-003)
+# -----------------------------------------------------------------------------
+def test_memory_text_keeps_names_and_drops_facts(ev):
+    text = "TYPE: answer\nO mais barato é o {station:111}, a {price:111:2101}, a {distance:111}."
+    remembered = memory_text(text, ev)
+    assert remembered == "TYPE: answer\nO mais barato é o PETROPRIX Matosinhos 2, a [preço], a [distância]."
+    assert "1,919" not in remembered and "{" not in remembered       # no old price, no old id
+
+
+@pytest.mark.parametrize("placeholder", ["[preço]", "[avaliação de compensação]"])
+def test_copied_or_invented_placeholder_is_rejected(ev, placeholder):
+    errors = validate(f"TYPE: answer\nO {{station:111}} continua a {placeholder}.", ev)
+    assert any("placeholder" in e for e in errors)
+
+
+def test_answer_without_a_tool_call_this_turn_is_rejected():
+    """The step-3 bug: 'Sim, compensa: no Intermarché Arganil ...' with no tool call at all."""
+    errors = validate("TYPE: answer\nSim, compensa: no Intermarché Arganil.", Evidence())
+    assert any("no tool was called" in e for e in errors)
+
+
+def test_ambiguous_place_is_kept_with_coordinates():
+    ev = Evidence()
+    options = [Location(label="São Pedro (Tavira)", lat=37.13, lon=-7.65, source="gazetteer"),
+               Location(label="São Pedro (Sintra)", lat=38.79, lon=-9.38, source="gazetteer")]
+    ev.add(GeocodeResult(status="ambiguous", reason="several_places", query="São Pedro", candidates=options))
+    assert ev.ambiguous == ["São Pedro (Tavira)", "São Pedro (Sintra)"]      # the buttons
+    assert ev.pending_place.candidates[0].lat == 37.13                     # what a click resolves to

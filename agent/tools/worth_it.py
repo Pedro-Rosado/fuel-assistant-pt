@@ -41,9 +41,11 @@ def worth_it(origin: Location, reference: RankedStation, candidates: list[Ranked
         consumption_l_100km: car consumption; DEFAULT_CONSUMPTION_L_100KM when unknown.
         http:                injectable HTTP client (tests).
     """
-    litres = litres or config.DEFAULT_LITRES
-    consumption = consumption_l_100km or config.DEFAULT_CONSUMPTION_L_100KM
-    base = dict(origin=origin, reference=reference, litres=litres, consumption_l_100km=consumption)
+    base = dict(origin=origin, reference=reference,
+                litres=litres or config.DEFAULT_LITRES,
+                consumption_l_100km=consumption_l_100km or config.DEFAULT_CONSUMPTION_L_100KM,
+                litres_assumed=not litres, consumption_assumed=not consumption_l_100km)
+    litres, consumption = base["litres"], base["consumption_l_100km"]
 
     # The reference itself is not a candidate.
     candidates = [c for c in candidates if c.station_id != reference.station_id]

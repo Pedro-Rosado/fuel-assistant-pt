@@ -2,7 +2,7 @@
 
 import pytest
 
-from agent.tools.text import clean_place, clean_station, fold, is_here
+from agent.tools.text import clean_place, clean_station, fold, is_here, place_key
 
 
 @pytest.mark.parametrize("raw, clean", [
@@ -43,3 +43,7 @@ def test_is_here(query):
 def test_is_not_here(query):
     """Only the whole expression counts: names that start like "aqui" or "me" are places."""
     assert not is_here(query)
+
+@pytest.mark.parametrize("label", ["São Pedro (Arganil)", "São Pedro, Arganil", "sao pedro  arganil"])
+def test_place_key_ignores_how_the_label_was_written(label):
+    assert place_key(label) == "sao pedro arganil"

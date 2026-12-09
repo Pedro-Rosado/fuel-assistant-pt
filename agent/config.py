@@ -62,3 +62,9 @@ STATION_FOUND_SCORE = 0.7     # best match accepted when at least this good...
 STATION_FOUND_GAP = 0.1       # ...and this far ahead of the second one
 STATION_MIN_SCORE = 0.5       # below this, nothing is offered
 STATION_NEAR_RADIUS_KM = 25.0  # when a location is known, search only around it
+
+# --- Conversation memory (ADR-003)
+MEMORY_TURNS = 3                 # previous question/answer pairs sent to the model
+MEMORY_PLACES = 5                # places resolved in this conversation, reused without asking again
+CONVERSATION_TTL_S = 60 * 60     # a conversation idle for 1 hour starts fresh
+MAX_CONVERSATION_ID_LEN = 64
