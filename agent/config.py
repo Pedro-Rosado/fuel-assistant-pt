@@ -52,3 +52,6 @@ ORS_ATTRIBUTION = "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap
 # --- worth_it defaults (ADR-002): always stated in the answer, replaced by the user's values
 DEFAULT_LITRES = 40.0
 DEFAULT_CONSUMPTION_L_100KM = 6.5
+
+# --- cheapest_on_route (ADR-002)
+ROUTE_CORRIDOR_KM = 2.0     # stations at most this far (straight line) from the route

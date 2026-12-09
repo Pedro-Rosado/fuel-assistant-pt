@@ -133,3 +133,41 @@ class WorthItResult(BaseModel):
     options: list[WorthItOption] = Field(default_factory=list)
     message: str | None = None                  # why it is unavailable
     attribution: str | None = None
+
+
+
+class RouteStation(StationPrice):
+    """A station along a route, with how far off the road it is."""
+
+    rank: int                                   # 1 = cheapest along the route
+    km_from_start: float                        # position along the route
+    off_route_km: float                         # straight line from the route
+    detour_km: float | None                     # road: A->station->B minus A->B (None if unknown)
+    detour_minutes: int | None
+
+
+class CheapestOnRouteResult(BaseModel):
+    """The cheapest stations for one fuel close to a driving route.
+
+    status:
+      ok           -> route computed; `results` may still be empty
+      unavailable  -> no route (OpenRouteService failed); the agent must not guess
+    """
+
+    status: Literal["ok", "unavailable"]
+    origin: Location
+    destination: Location
+    fuel_id: int
+    fuel_name: str | None = None
+    unit: str | None = None
+    route_km: float | None = None
+    route_minutes: int | None = None
+    corridor_km: float
+    source: Literal["dgeg_live", "database_snapshot"] | None = None
+    fetched_at: datetime | None = None
+    n_stations: int = 0                         # stations in the corridor selling this fuel
+    average_price_eur: Decimal | None = None
+    results: list[RouteStation] = Field(default_factory=list)
+    message: str | None = None                  # why unavailable, or why detours are missing
+    attribution: str = ("Fonte: DGEG (Direção-Geral de Energia e Geologia). "
+                        "Rotas: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors")
