@@ -126,11 +126,13 @@ class StationDetail(BaseModel):
 # Client
 # -----------------------------------------------------------------------------
 class DgegClient:
-    def __init__(self) -> None:
+    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
+        # `transport` lets tests replace the network with an httpx.MockTransport.
         self._http = httpx.Client(
             base_url=config.BASE_URL,
             headers={"User-Agent": config.USER_AGENT, "Accept": "application/json"},
             timeout=config.REQUEST_TIMEOUT_S,
+            transport=transport,
         )
         self._last_request_at = 0.0
         self.n_requests = 0
@@ -176,17 +178,28 @@ class DgegClient:
     def fuel_types(self) -> list[FuelType]:
         return [FuelType.model_validate(item) for item in self._get("/GetTiposCombustiveis")]
 
-    def prices_for_fuel(self, fuel_id: int) -> tuple[list[PriceRow], list[dict[str, Any]]]:
-        """All prices for one fuel. Returns (validated rows, raw payload for the raw layer)."""
-        raw = self._get(
-            "/PesquisarPostos",
-            {"idsTiposComb": fuel_id, "qtdPorPagina": config.PAGE_SIZE, "pagina": 1},
-        )
+    def prices_for_fuel(self, fuel_id: int, municipality_ids: list[int] | None = None,
+                        ) -> tuple[list[PriceRow], list[dict[str, Any]]]:
+        """Prices for one fuel, nationwide or limited to some municipalities.
+
+        Returns (validated rows, raw payload for the raw layer).
+        """
+        params: dict[str, Any] = {"idsTiposComb": fuel_id, "qtdPorPagina": config.PAGE_SIZE, "pagina": 1}
+        if municipality_ids:
+            params["idsMunicipios"] = ",".join(str(m) for m in municipality_ids)
+        raw = self._get("/PesquisarPostos", params) or []
         expected = raw[0]["Quantidade"] if raw else 0
         if len(raw) < expected:
             raise DgegError(f"fuel {fuel_id}: got {len(raw)} rows, API reports {expected}; "
                             "PAGE_SIZE is too small")
         return [PriceRow.model_validate(item) for item in raw], raw
+
+    def municipalities(self) -> list[dict[str, Any]]:
+        """Official mainland municipality list with DGEG ids (one request)."""
+        raw = self._get("/GetMunicipios")
+        if len(raw) < 250:                      # 278 expected; a short list is suspicious
+            raise DgegError(f"GetMunicipios returned only {len(raw)} municipalities")
+        return raw
 
     def station_detail(self, station_id: int) -> tuple[StationDetail, dict[str, Any]]:
         raw = self._get("/GetDadosPosto", {"id": station_id})

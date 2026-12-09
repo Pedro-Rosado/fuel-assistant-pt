@@ -1,0 +1,44 @@
+"""Settings for the agent's tools. Secrets come from environment variables (.env locally)."""
+
+import os
+import truststore
+
+from dotenv import load_dotenv
+
+load_dotenv()   # must run before any os.getenv below
+
+# Use the operating system's certificate store (Windows, macOS, Linux) instead of
+# Python's bundled list. Needed behind corporate proxies that re-sign HTTPS traffic;
+# harmless elsewhere, including GitHub Actions.
+truststore.inject_into_ssl()
+
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+# --- Nominatim (public OSM server: 1 request/s for the whole app, cache everything)
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = os.getenv(
+    "NOMINATIM_USER_AGENT",
+    "fuel-assistant-pt/0.1 (+https://github.com/Pedro-Rosado/fuel-assistant-pt)",
+)
+NOMINATIM_MIN_INTERVAL_S = 1.1   # a little above the 1 request/s limit
+OSM_ATTRIBUTION = "© OpenStreetMap contributors"
+
+# --- Coverage: DGEG data is mainland Portugal only (lat/lon bounding box)
+MAINLAND_BBOX = {"lat_min": 36.9, "lat_max": 42.2, "lon_min": -9.6, "lon_max": -6.1}
+
+# --- Ambiguity rules (ADR-002)
+SAME_PLACE_KM = 10.0          # candidates closer than this are treated as one place
+MIN_STATION_SHARE = 0.2       # gazetteer candidates below 20% of the best one are noise
+FUZZY_MIN_SIMILARITY = 0.5    # pg_trgm similarity to offer a "did you mean ...?" candidate
+FUZZY_FOUND_SIMILARITY = 0.75 # at or above this, a fuzzy match is accepted without asking
+MAX_CANDIDATES = 5            # options offered when asking the user to clarify
+
+
+# --- Live DGEG prices (ADR-002)
+LIVE_CACHE_TTL_S = 30 * 60  # a price read from DGEG is reused for 30 minutes
+
+# --- cheapest_nearby (ADR-002)
+DEFAULT_RADIUS_KM = 5.0
+MAX_RADIUS_KM = 50.0
+DEFAULT_RESULTS = 5

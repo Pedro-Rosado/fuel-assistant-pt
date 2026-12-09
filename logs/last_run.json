@@ -1,11 +1,11 @@
 {
-  "run_date": "2026-12-08",
-  "started_at": "2026-12-08 21:23:31.035387+00:00",
-  "finished_at": "2026-12-08 22:19:19.961384+00:00",
-  "status": "failed",
-  "n_prices": 14373,
-  "n_stations": 3179,
-  "n_details": 3179,
-  "message": "InternalError: received 2 results from command 'SAVEPOINT \"_pg3_1\"'",
-  "n_requests": 3195
+  "run_date": "2026-12-09",
+  "started_at": "2026-12-09 12:34:47.915557+00:00",
+  "finished_at": "2026-12-09 12:35:06.741658+00:00",
+  "status": "success",
+  "n_prices": 14391,
+  "n_stations": 3183,
+  "n_details": 0,
+  "message": "{\"station_step1\": 0, \"station_step2\": 0, \"station_step3\": 3, \"station_step4\": 3183, \"station_step5\": 0, \"price_step1\": 0, \"price_step2\": 79, \"price_step3\": 12, \"price_step4\": 14391, \"price_step5\": 0, \"places_municipality\": 278, \"places_locality\": 1823, \"places_postal_code\": 532}",
+  "n_requests": 16
 }

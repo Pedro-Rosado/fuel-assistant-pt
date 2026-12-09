@@ -23,7 +23,7 @@ from typing import Any
 
 import psycopg
 
-from ingestion import config, load, raw_store
+from ingestion import config, load, places, raw_store
 from ingestion.dgeg_client import DgegClient, DgegError, PriceRow
 
 log = logging.getLogger("ingestion")
@@ -109,6 +109,7 @@ def main() -> int:
     try:
                 # --- 1. Prices (API only, no database connection open) ------------------
         fuels = client.fuel_types()
+        municipalities = client.municipalities()
         rows_by_fuel: dict[int, list[PriceRow]] = {}
         raw_by_fuel: dict[int, list[dict[str, Any]]] = {}
         for fuel in fuels:
@@ -157,6 +158,8 @@ def main() -> int:
             with conn.transaction():
                 load.upsert_fuels(conn, fuels)
                 counts = load.apply_day(conn, run_day, stations, prices)
+                places.upsert_municipalities(conn, municipalities)
+                counts.update({f"places_{k}": v for k, v in places.rebuild_places(conn).items()})
                 run.update(status="success", finished_at=datetime.now(timezone.utc),
                            message=json.dumps(counts))
                 load.record_run(conn, run)

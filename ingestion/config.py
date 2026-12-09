@@ -3,6 +3,11 @@
 import os
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
+from dotenv import load_dotenv
+
+# Load a local .env when present. In GitHub Actions there is none, so the
+# repository secrets (real environment variables) are used instead.
+load_dotenv()
 
 # --- DGEG API ----------------------------------------------------------------
 BASE_URL = "https://precoscombustiveis.dgeg.gov.pt/api/PrecoComb"
