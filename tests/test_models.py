@@ -7,7 +7,7 @@ from langchain_groq import ChatGroq
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 
-from agent.models import OPENROUTER_URL, load_ladder
+from agent.models import OPENROUTER_URL, family, load_ladder
 
 
 @pytest.fixture()
@@ -72,3 +72,23 @@ def test_profile_from_environment(monkeypatch):
 def test_unknown_profile(keys):
     with pytest.raises(ValueError, match="not in models.yaml"):
         load_ladder("nope")
+
+
+def test_family_of_a_model_id():
+    assert family("openai/gpt-oss-120b") == family("openai/gpt-oss-20b") == "openai"
+    assert family("qwen/qwen3.8-27b") == "qwen"
+    assert family("nvidia/nemotron-3.5-lightning:free") == "nvidia"
+    assert family("llama-3.3-70b-versatile") == "llama" and family(None) is None
+
+
+def test_the_judge_is_one_pinned_model_not_of_the_main_answering_family(keys):
+    """ADR-006: the calibration belongs to one exact model (no "-latest", no fallback
+    judge), and the model that answers most turns (rung 1's first) is of another family.
+    The full rule, another family than EVERY answering model, has a documented temporary
+    exception in models.yaml; the report counts the self-judged turns."""
+    ladder = load_ladder("production")
+    (judge,) = load_ladder("judge")
+    (spec,) = judge.specs
+    assert not spec.model.endswith("latest")
+    assert family(spec.model) != family(ladder[0].specs[0].model)
+    assert judge.primary.request_timeout == spec.timeout_s == 30  # longer than the assistant's 10 s

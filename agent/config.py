@@ -59,3 +59,7 @@ MEMORY_TURNS = 3                 # previous question/answer pairs sent to the mo
 MEMORY_PLACES = 5                # places resolved in this conversation, reused without asking again
 CONVERSATION_TTL_S = 60 * 60     # a conversation idle for 1 hour starts fresh
 MAX_CONVERSATION_ID_LEN = 64
+
+# --- Answer cache (ADR-003): the same first question gets the same answer, no model call
+ANSWER_CACHE_TTL_S = 30 * 60     # = LIVE_CACHE_TTL_S: a cached answer is never older than its prices
+ANSWER_CACHE_LOCATION_DECIMALS = 3   # shared location rounded to ~100 m in the key

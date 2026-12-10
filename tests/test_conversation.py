@@ -1,7 +1,8 @@
 """Conversations with memory (agent/conversation.py), with SCRIPTED fake models.
 
 Each test runs two turns of one conversation, like a user would: the second turn
-must use what the first one left in memory (a pending choice, the last search)."""
+must use what the first one left in memory (a pending choice, the last search).
+The answer cache is off (use_cache=False) except in the test that is about it."""
 
 import json
 import os
@@ -14,7 +15,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from agent import config as agent_config
-from agent import memory
+from agent import answer_cache, memory
 from agent.agent_tools import AgentContext
 from agent.conversation import converse, match_choice
 from agent.models import ModelSpec, Rung
@@ -125,7 +126,8 @@ def test_click_on_an_option_answers_the_original_question(world):
     conn, cid, new_context, stations_near = world
 
     # Turn 1: ambiguous place -> clarification with buttons, remembered as pending
-    first = converse("gasolina perto de São Pedro", conn, cid, context=new_context(), ladder=_ladder(_model(
+    first = converse("gasolina perto de São Pedro", conn, cid, context=new_context(), use_cache=False,
+                     ladder=_ladder(_model(
         _call("find_cheapest_nearby", place="São Pedro", fuel="gasolina_95"),
         AIMessage(content="TYPE: clarification\nEncontrei vários sítios com esse nome. Qual deles?"))))
     assert first.answer.type == "clarification" and len(first.answer.options) >= 2
@@ -136,18 +138,18 @@ def test_click_on_an_option_answers_the_original_question(world):
     # Turn 2: the click. The model asks for "São Pedro" again; the code knows which one.
     stations_near(target.lat, target.lon, 1)
     ctx = new_context()
-    second = converse(choice, conn, cid, context=ctx, ladder=_ladder(_model(
+    second = converse(choice, conn, cid, context=ctx, use_cache=False, ladder=_ladder(_model(
         _call("find_cheapest_nearby", place="São Pedro", fuel="gasolina_95", radius_km=50),
         AIMessage(content="TYPE: answer\nAqui tens o mais barato."))))
 
     assert second.question == f"gasolina perto de São Pedro — {choice}"     # the original question
     assert ctx.last_nearby.location.label == choice                         # no second "qual deles?"
     assert memory.load(conn, cid).pending is None                           # the choice is closed
-    
+
     # Turn 3: "e gasóleo?" The model rewrites the label its own way; the place is remembered.
     rewritten = choice.replace(" (", ", ").rstrip(")")                      # "São Pedro, Tavira"
     ctx = new_context()
-    third = converse("e gasóleo?", conn, cid, context=ctx, ladder=_ladder(_model(
+    third = converse("e gasóleo?", conn, cid, context=ctx, use_cache=False, ladder=_ladder(_model(
         _call("find_cheapest_nearby", place=rewritten, fuel="gasoleo_simples", radius_km=50),
         AIMessage(content="TYPE: answer\nAqui tens o mais barato."))))
     assert third.answer.type == "answer"
@@ -162,7 +164,8 @@ def test_worth_it_follow_up_uses_the_last_search(world):
     sid, other, _ = stations_near(lat, lon, 3)             # sid: nearest and cheapest (1,919 €)
 
     # Turn 1: a search; its answer is remembered without the price
-    converse("gasóleo barato em Matosinhos", conn, cid, context=new_context(), ladder=_ladder(_model(
+    converse("gasóleo barato em Matosinhos", conn, cid, context=new_context(), use_cache=False,
+             ladder=_ladder(_model(
         _call("find_cheapest_nearby", place="Matosinhos", fuel="gasoleo_simples", radius_km=10),
         AIMessage(content=f"TYPE: answer\nO mais barato é o {{station:{sid}}}, a {{price:{sid}:2101}}."))))
     remembered = memory.load(conn, cid).turns[-1].assistant
@@ -173,8 +176,46 @@ def test_worth_it_follow_up_uses_the_last_search(world):
     model = _model(
         _call("check_worth_it"),
         AIMessage(content=f"TYPE: answer\nNo {{station:{other}}} {{worth:{other}}}."))
-    second = converse("compensa ir lá?", conn, cid, context=new_context(), ladder=_ladder(model))
+    second = converse("compensa ir lá?", conn, cid, context=new_context(), use_cache=False,
+                      ladder=_ladder(model))
 
     assert second.trace.rejections == [] and not second.answer.used_fallback
     assert "poupas" in second.answer.text or "não compensa" in second.answer.text
     assert any("[preço]" in str(text) for text in model.seen)              # the model saw turn 1, without facts
+
+
+@needs_db
+def test_a_repeated_first_question_is_answered_from_the_cache(world):
+    conn, cid, new_context, stations_near = world
+    lat, lon = conn.execute("SELECT ST_Y(geom::geometry), ST_X(geom::geometry) FROM place "
+                            "WHERE place_type = 'municipality' AND name = 'Matosinhos'").fetchone()
+    sid, other, _ = stations_near(lat, lon, 3)
+    question = f"gasóleo barato em Matosinhos {uuid.uuid4().hex[:8]}"      # unique: no hit from earlier runs
+    other_cid = f"test-{uuid.uuid4()}"
+
+    class Broken(Scripted):
+        def _generate(self, *args, **kwargs):
+            raise AssertionError("a model was called")
+
+    try:
+        # User 1: the models answer, and the answer is cached
+        first = converse(question, conn, cid, context=new_context(), ladder=_ladder(_model(
+            _call("find_cheapest_nearby", place="Matosinhos", fuel="gasóleo", radius_km=10),
+            AIMessage(content=f"TYPE: answer\nO mais barato é o {{station:{sid}}}, a {{price:{sid}:2101}}."))))
+        assert first.trace.rung == "medium"
+
+        # User 2, same question written differently: no model at all, the same answer
+        again = converse(question.upper() + "?", conn, other_cid, context=new_context(),
+                         ladder=_ladder(Broken(messages=iter([]))))
+        assert again.trace.rung == "cache" and again.trace.model_calls == 0
+        assert again.answer.text == first.answer.text
+
+        # ... and the cached turn left a real memory: "compensa ir lá?" works for user 2
+        model = _model(_call("check_worth_it"),
+                       AIMessage(content=f"TYPE: answer\nNo {{station:{other}}} {{worth:{other}}}."))
+        follow = converse("compensa ir lá?", conn, other_cid, context=new_context(), ladder=_ladder(model))
+        assert follow.trace.rejections == [] and not follow.answer.used_fallback
+    finally:
+        conn.execute("DELETE FROM conversation WHERE conversation_id = %s", (other_cid,))
+        conn.execute("DELETE FROM answer_cache WHERE cache_key = %s",
+                     (answer_cache.cache_key(question, None),))

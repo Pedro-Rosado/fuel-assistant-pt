@@ -19,19 +19,11 @@ Category = Literal["near", "route", "station", "worth", "erse", "clarification",
 AnswerType = Literal["answer", "clarification", "refusal", "unavailable"]
 ToolName = Literal["find_cheapest_nearby", "find_cheapest_on_route", "check_worth_it", "get_station_info"]
 TagKind = Literal["station", "price", "distance", "detour", "worth", "hours", "services", "address"]
-Criterion = Literal["answers_question", "faithful", "natural_pt", "asks_one_question",
-                    "refuses_politely", "mentions_services"]
 
-# LLM-as-judge criteria by category, unless a question lists its own (evals/judge.py)
-DEFAULT_CRITERIA: dict[str, list[str]] = {
-    "near": ["answers_question", "faithful", "natural_pt"],
-    "route": ["answers_question", "faithful", "natural_pt"],
-    "station": ["answers_question", "faithful", "natural_pt"],
-    "worth": ["answers_question", "faithful", "natural_pt"],
-    "erse": ["refuses_politely", "natural_pt"],
-    "clarification": ["asks_one_question", "natural_pt"],
-    "refusal": ["refuses_politely", "natural_pt"],
-}
+# LLM-as-judge criteria (evals/judge.py). The same four for every turn: the judge
+# answers "n/a" when one does not apply (e.g. nothing was assumed).
+Criterion = Literal["answers_question", "faithful", "states_assumptions", "clear_pt"]
+CRITERIA: tuple[str, ...] = ("answers_question", "faithful", "states_assumptions", "clear_pt")
 
 
 class Expect(BaseModel):
@@ -66,11 +58,7 @@ class Question(BaseModel):
     category: Category
     turns: list[Turn] = Field(min_length=1)
     location: tuple[float, float] | None = None          # (lat, lon) shared by the user
-    judge: list[Criterion] | None = None                 # None -> DEFAULT_CRITERIA[category]
-
-    @property
-    def criteria(self) -> list[str]:
-        return list(self.judge) if self.judge is not None else DEFAULT_CRITERIA[self.category]
+    judge_note: str | None = None                        # what a good answer must do here, for the judge
 
 
 def load_questions(path: Path = QUESTIONS_FILE, only: list[str] | None = None) -> list[Question]:

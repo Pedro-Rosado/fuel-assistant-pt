@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,12 +36,22 @@ _KEY_ENV = {"groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY", "ollama"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
 
+def family(model: str | None) -> str | None:
+    """The model's family, from its id: 'openai/gpt-oss-20b' -> 'openai',
+    'qwen/qwen3.8-27b' -> 'qwen', 'qwen3:8b' (Ollama) -> 'qwen3'. A judge is lenient
+    with answers of its own family (ADR-006)."""
+    if not model:
+        return None
+    return model.split("/")[0] if "/" in model else re.split(r"[-:]", model)[0]
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     """One entry of a chain: who serves it and which model."""
 
     provider: str
     model: str
+    timeout_s: float | None = None               # overrides defaults.timeout_s (the judge writes more)
 
     @property
     def label(self) -> str:                      # e.g. "groq:qwen/qwen3.8-27b", for logs
@@ -72,7 +83,7 @@ def build_chat_model(spec: ModelSpec, defaults: dict) -> BaseChatModel:
     common = {
         "temperature": defaults.get("temperature", 0.1),
         "max_retries": defaults.get("max_retries", 0),
-        "timeout": defaults.get("timeout_s", 30),
+        "timeout": spec.timeout_s or defaults.get("timeout_s", 30),
     }
     if spec.provider == "groq":
         from langchain_groq import ChatGroq
@@ -112,7 +123,7 @@ def load_ladder(profile: str | None = None, path: Path = MODELS_FILE) -> list[Ru
     for entry in data["profiles"][profile]:
         specs = []
         for item in entry["chain"]:
-            spec = ModelSpec(item["provider"], item["model"])
+            spec = ModelSpec(item["provider"], item["model"], item.get("timeout_s"))
             key_env = _KEY_ENV.get(spec.provider)
             if key_env and not os.getenv(key_env):
                 log.warning("Skipping %s: %s is not set", spec.label, key_env)

@@ -2,6 +2,7 @@
 
     state  = load(conversation_id)                 # last turns, last search, pending choice
     click? = the message picks a pending option    -> rebuild the question, fix the place
+    cached? = a first question asked in the last 30 min -> its answer, no model (answer_cache)
     reply  = ask(question, history=last turns, context with last search and known places)
     record(state, ...); save(state)
 
@@ -11,17 +12,21 @@ everything about memory lives here.
 
 from __future__ import annotations
 
+import logging
+import time
 from dataclasses import dataclass
 
 import psycopg
 
-from agent import memory
+from agent import answer_cache, memory
 from agent.agent_tools import AgentContext
-from agent.answer import FALLBACK_MEMORY, FinalAnswer, memory_text
-from agent.assistant import Trace, ask
+from agent.answer import FALLBACK_MEMORY, FinalAnswer, memory_text, render
+from agent.assistant import AssistantReply, Trace, ask
 from agent.models import Rung
-from agent.tools.schemas import Location
+from agent.tools.schemas import CheapestNearbyResult, Location
 from agent.tools.text import fold
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -43,9 +48,38 @@ def match_choice(pending: memory.Pending | None, message: str) -> Location | Non
     return next((o for o in pending.options if fold(o.label) == text), None)
 
 
+def _from_cache(conn: psycopg.Connection, key: str, ctx: AgentContext) -> AssistantReply | None:
+    """The cached answer, rendered again from its stored tool results; None on a miss.
+    The context gets that Evidence and that search, so memory is recorded as if the
+    tools had just run. A cache failure is a miss, never an error for the user."""
+    started = time.monotonic()
+    try:
+        cached = answer_cache.get(conn, key)
+    except Exception:  # noqa: BLE001 - e.g. the table is missing on a branch
+        log.warning("Answer cache lookup failed", exc_info=True)
+        return None
+    if cached is None:
+        return None
+    ctx.evidence = answer_cache.load_evidence(cached.results)
+    searches = [r for r in ctx.evidence.results if isinstance(r, CheapestNearbyResult)]
+    ctx.last_nearby = searches[-1] if searches else ctx.last_nearby
+    trace = Trace(rung="cache", seconds=round(time.monotonic() - started, 2))
+    return AssistantReply(render(cached.model_text, ctx.evidence), trace, model_text=cached.model_text)
+
+
+def _to_cache(conn: psycopg.Connection, key: str, reply: AssistantReply, ctx: AgentContext) -> None:
+    """Keep the answer for the next user who asks the same, if it may be kept."""
+    if not answer_cache.cacheable(reply.answer, reply.model_text):
+        return
+    try:
+        answer_cache.put(conn, key, reply.model_text, ctx.evidence)
+    except Exception:  # noqa: BLE001 - the user already has the answer
+        log.warning("Answer cache write failed", exc_info=True)
+
+
 def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
              shared_location: tuple[float, float] | None = None, ladder: list[Rung] | None = None,
-             context: AgentContext | None = None) -> ConversationReply:
+             context: AgentContext | None = None, use_cache: bool = True) -> ConversationReply:
     """Answer one message of a conversation and remember it.
 
     Args:
@@ -54,6 +88,7 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
         conversation_id: chosen by the client ("tg:12345", a browser uuid).
         shared_location: (lat, lon) shared by the user, if any.
         ladder, context: injected by tests.
+        use_cache:       False in evaluations and tests: they measure the models, not the cache.
     """
     state = memory.load(conn, conversation_id)
     ctx = context or AgentContext(conn=conn, shared_location=shared_location)
@@ -67,10 +102,18 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
         question = f"{state.pending.question} — {chosen.label}"     # "gasolina perto de São Pedro — São Pedro (Tavira)"
         ctx.known_places.insert(0, chosen)              # the click wins over everything remembered
 
-    # 2. The question, after the remembered turns.
-    reply = ask(question, conn, history=memory.history_messages(state), ladder=ladder, context=ctx)
+    # 2. A first question (no turns, no click) may have been asked by someone else already.
+    first = use_cache and not state.turns and chosen is None
+    key = answer_cache.cache_key(question, shared_location or ctx.shared_location) if first else ""
+    reply = _from_cache(conn, key, ctx) if first else None
 
-    # 3. Remember: the answer without facts, the last search, the places, any new pending choice.
+    # 3. Otherwise the models answer, after the remembered turns.
+    if reply is None:
+        reply = ask(question, conn, history=memory.history_messages(state), ladder=ladder, context=ctx)
+        if first:
+            _to_cache(conn, key, reply, ctx)
+
+    # 4. Remember: the answer without facts, the last search, any new pending choice.
     remembered = (memory_text(reply.model_text, ctx.evidence) if reply.model_text
                   else f"TYPE: {reply.answer.type}\n{FALLBACK_MEMORY}")
     memory.record(state, question, remembered, ctx.evidence, ctx.last_nearby)

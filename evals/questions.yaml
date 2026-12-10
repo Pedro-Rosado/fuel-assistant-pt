@@ -119,7 +119,7 @@ questions:
           tools: [find_cheapest_on_route]
           args: {find_cheapest_on_route: {origin: Coimbra, destination: Lisboa, fuel: gasoleo_simples}}
           tags: [station, price]
-    judge: [answers_question, faithful, natural_pt, mentions_services]
+    judge_note: "The user plans to stop for lunch: a good answer mentions services such as a restaurant."
 
   # --- One station -------------------------------------------------------------------
   - id: station-01
