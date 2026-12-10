@@ -9,8 +9,9 @@ import psycopg
 import pytest
 
 from agent.tools import live_prices as lp
-from agent.tools.schemas import Location
-from agent.tools.stations import _is_open, find_station, station_details
+from agent.tools.geocode import geocode
+from agent.tools.schemas import Location, StationSummary
+from agent.tools.stations import _is_open, _number_bonus, _numbers, find_station, station_details
 from ingestion import config as ingestion_config
 from ingestion.config import LOCAL_TZ
 from ingestion.dgeg_client import DgegClient
@@ -118,3 +119,33 @@ def test_live_refresh_of_one_fuel(conn, monkeypatch):
     assert diesel.source == "dgeg_live"
     assert str(diesel.price_eur) == "1.111"
     lp.clear_cache()
+
+
+# -----------------------------------------------------------------------------
+# Numbered stations (station-04 in the evaluations)
+# -----------------------------------------------------------------------------
+@pytest.mark.parametrize("text, numbers", [
+    ("PETROPRIX Matosinhos 2 (Sta Cruz Bispo)", {"2"}),
+    ("MOEVE Arganil II (ARG/CBR)", {"2"}),          # roman numerals count as digits
+    ("Intermarché Arganil", set()),
+])
+def test_numbers_in_station_names(text, numbers):
+    assert _numbers(text) == numbers
+
+
+def test_the_station_with_the_users_number_wins():
+    common = dict(brand="PETROPRIX", address=None, locality="Matosinhos", municipality="Matosinhos",
+                  district="Porto", lat=41.1, lon=-8.6)
+    rows = [StationSummary(station_id=1, name="PETROPRIX Matosinhos", score=0.95, **common),
+            StationSummary(station_id=2, name="PETROPRIX Matosinhos 2", score=0.90, **common)]
+    ranked = _number_bonus("petroprix matosinhos 2", rows)
+    assert [r.station_id for r in ranked] == [2, 1]
+    assert _number_bonus("petroprix matosinhos", rows) == rows        # no number asked: untouched
+
+
+@needs_db
+def test_numbered_station_is_found_even_with_a_typo(conn):
+    """The model wrote "Petropirx": the brand is not recognised, but the number decides."""
+    result = find_station(conn, "Petropirx Matosinhos 2 Matosinhos", near=geocode(conn, "Matosinhos").location)
+    assert result.status == "found"
+    assert "2" in result.station.name

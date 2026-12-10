@@ -11,12 +11,12 @@ import pytest
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from agent import config as agent_config
-from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, _resolve, _said, run_check_worth_it,
+from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, _resolve, _said, _station_query, run_check_worth_it,
                                run_cheapest_nearby, run_station_info)
 from agent.tools import live_prices as lp
+from agent.tools.schemas import Location
 from ingestion import config as ingestion_config
 from ingestion.dgeg_client import DgegClient
-from agent.tools.schemas import Location
 
 needs_db = pytest.mark.skipif(not os.getenv("DATABASE_URL"), reason="DATABASE_URL not set")
 
@@ -55,9 +55,19 @@ def test_off_road_fuels_cannot_be_requested():
     (5.8, "o meu carro gasta 5,8 aos 100", 5.8),         # Portuguese decimal comma
     (None, "compensa?", None),
 ])
-
 def test_only_numbers_the_user_wrote_are_used(value, question, expected):
     assert _said(value, question) == expected
+
+
+@pytest.mark.parametrize("name, place, query", [
+    ("Intermarché", "Arganil", "Intermarché Arganil"),               # station-02: the model split it
+    ("Alves Bandeira", "Leça da Palmeira", "Alves Bandeira Leça da Palmeira"),
+    ("Intermarché Arganil", "Arganil", "Intermarché Arganil"),       # already there: not repeated
+    ("BP Circunvalação", None, "BP Circunvalação"),
+])
+def test_the_place_joins_the_station_search(name, place, query):
+    assert _station_query(name, place) == query
+
 
 ARGANIL = Location(label="São Pedro (Arganil)", lat=40.21, lon=-8.05, source="gazetteer")
 
@@ -68,6 +78,7 @@ def test_known_place_is_reused_without_asking_again(place):
     result = _resolve(ctx, place)
     assert result.status == "found" and result.location == ARGANIL
     assert ctx.evidence.results == [result]                     # still recorded as evidence
+
 
 # -----------------------------------------------------------------------------
 # Behaviour (database + fakes)
@@ -156,6 +167,7 @@ def test_worth_it_after_search(ctx):
     assert reply["consumption_l_100km"] == 6.5 and reply["consumption_assumed"]
     assert all("extra_minutes" in o for o in reply["options"])
 
+
 @needs_db
 def test_worth_it_with_invented_ids_says_which_exist(ctx):
     run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
@@ -163,11 +175,20 @@ def test_worth_it_with_invented_ids_says_which_exist(ctx):
     assert reply["status"] == "error"
     assert str(ctx.last_nearby.results[0].station_id) in reply["next"]
 
+
 @needs_db
 def test_station_info_card(ctx):
     reply = run_station_info(ctx, "bp circunvalação", None, None)
     assert reply["status"] == "ok"
     assert reply["station_id"] in ctx.evidence.hours          # {hours:ID} becomes valid
+
+
+@needs_db
+def test_station_named_and_placed_separately_is_found(ctx):
+    """station-02 in the first full run: name="Intermarché", place="Arganil" was ambiguous."""
+    reply = run_station_info(ctx, "Intermarché", "Arganil", None)
+    assert reply["status"] == "ok"
+    assert "arganil" in reply["name"].lower()
 
 
 @needs_db

@@ -1,0 +1,64 @@
+"""Deterministic evaluation checks (evals/checks.py): pure, no model."""
+
+from agent.answer import FinalAnswer
+from agent.assistant import Trace
+from evals.checks import check_turn
+from evals.dataset import Expect
+
+
+def _trace(*calls) -> Trace:
+    return Trace(calls=[{"name": name, "args": args} for name, args in calls])
+
+
+def _failed(checks) -> dict[str, str]:
+    return {c.name: c.detail for c in checks if not c.passed}
+
+
+EXPECT = Expect(type="answer", tools=["find_cheapest_nearby"],
+                args={"find_cheapest_nearby": {"place": "Braga", "fuel": "gasoleo_simples"}},
+                tags=["station", "price"])
+
+
+def test_a_good_turn_passes_every_check():
+    checks = check_turn(EXPECT, FinalAnswer(type="answer", text="..."),
+                        _trace(("find_cheapest_nearby", {"place": "Braga (Braga)", "fuel": "gasoleo_simples"})),
+                        "TYPE: answer\nO {station:1}, a {price:1:2101}.")
+    assert _failed(checks) == {}
+    assert [c.name for c in checks] == ["type", "tool:find_cheapest_nearby", "arg:find_cheapest_nearby.place",
+                                        "arg:find_cheapest_nearby.fuel", "tag:station", "tag:price", "no_fallback"]
+
+
+def test_each_failure_is_named_with_what_was_found():
+    checks = check_turn(EXPECT, FinalAnswer(type="clarification", text="..."),
+                        _trace(("find_cheapest_nearby", {"place": "Porto", "fuel": "gasolina_95"})),
+                        "TYPE: clarification\nQual?")
+    failed = _failed(checks)
+    assert failed["type"] == "got clarification"
+    assert "Porto" in failed["arg:find_cheapest_nearby.place"]
+    assert set(failed) == {"type", "arg:find_cheapest_nearby.place", "arg:find_cheapest_nearby.fuel",
+                           "tag:station", "tag:price"}
+
+
+def test_text_args_ignore_accents_and_case_numbers_are_exact():
+    expect = Expect(type="answer", tools=["find_cheapest_nearby", "check_worth_it"],
+                    args={"find_cheapest_nearby": {"place": "povoa de varzim"}, "check_worth_it": {"litres": 50}})
+    trace = _trace(("find_cheapest_nearby", {"place": "Póvoa de Varzim"}), ("check_worth_it", {"litres": 50.0}))
+    assert _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "TYPE: answer\nx")) == {}
+    trace = _trace(("find_cheapest_nearby", {"place": "Póvoa de Varzim"}), ("check_worth_it", {"litres": 40}))
+    assert "arg:check_worth_it.litres" in _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "x"))
+
+
+def test_fallback_fails_the_turn_and_explains_missing_tags():
+    answer = FinalAnswer(type="answer", text="1. **X**: 1,9 €/l", used_fallback=True)
+    failed = _failed(check_turn(EXPECT, answer, _trace(("find_cheapest_nearby", {"place": "Braga",
+                                                                               "fuel": "gasoleo_simples"})), None))
+    assert failed == {"tag:station": "fallback answer", "tag:price": "fallback answer",
+                      "no_fallback": "deterministic fallback was shown"}
+
+
+def test_an_omitted_argument_counts_as_the_tool_default():
+    """route-03: the model left `fuel` out; the tool used gasoleo_simples, which is right."""
+    expect = Expect(type="answer", tools=["find_cheapest_on_route"],
+                    args={"find_cheapest_on_route": {"fuel": "gasoleo_simples"}})
+    trace = _trace(("find_cheapest_on_route", {"origin": "Coimbra", "destination": "Lisboa"}))
+    assert _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "TYPE: answer\nx")) == {}

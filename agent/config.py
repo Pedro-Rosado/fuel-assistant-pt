@@ -1,17 +1,10 @@
 """Settings for the agent's tools. Secrets come from environment variables (.env locally)."""
 
 import os
-import truststore
 
 from dotenv import load_dotenv
 
 load_dotenv()   # must run before any os.getenv below
-
-# Use the operating system's certificate store (Windows, macOS, Linux) instead of
-# Python's bundled list. Needed behind corporate proxies that re-sign HTTPS traffic;
-# harmless elsewhere, including GitHub Actions.
-truststore.inject_into_ssl()
-
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
@@ -28,12 +21,11 @@ OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 MAINLAND_BBOX = {"lat_min": 36.9, "lat_max": 42.2, "lon_min": -9.6, "lon_max": -6.1}
 
 # --- Ambiguity rules (ADR-002)
-SAME_PLACE_KM = 10.0          # candidates closer than this are treated as one place
-MIN_STATION_SHARE = 0.2       # gazetteer candidates below 20% of the best one are noise
+SAME_PLACE_KM = 10.0        # candidates closer than this are treated as one place
+MIN_STATION_SHARE = 0.2     # gazetteer candidates below 20% of the best one are noise
 FUZZY_MIN_SIMILARITY = 0.5    # pg_trgm similarity to offer a "did you mean ...?" candidate
 FUZZY_FOUND_SIMILARITY = 0.75 # at or above this, a fuzzy match is accepted without asking
-MAX_CANDIDATES = 5            # options offered when asking the user to clarify
-
+MAX_CANDIDATES = 5          # options offered when asking the user to clarify
 
 # --- Live DGEG prices (ADR-002)
 LIVE_CACHE_TTL_S = 30 * 60  # a price read from DGEG is reused for 30 minutes
@@ -42,7 +34,6 @@ LIVE_CACHE_TTL_S = 30 * 60  # a price read from DGEG is reused for 30 minutes
 DEFAULT_RADIUS_KM = 5.0
 MAX_RADIUS_KM = 50.0
 DEFAULT_RESULTS = 5
-
 
 # --- OpenRouteService (free plan: 2,000 directions/day, 500 matrix/day; ADR-002)
 ORS_API_KEY = os.getenv("ORS_API_KEY")
@@ -56,12 +47,12 @@ DEFAULT_CONSUMPTION_L_100KM = 6.5
 # --- cheapest_on_route (ADR-002)
 ROUTE_CORRIDOR_KM = 2.0     # stations at most this far (straight line) from the route
 
-
 # --- find_station (ADR-002, step 7): score = word_similarity + 0.5 x similarity
 STATION_FOUND_SCORE = 0.7     # best match accepted when at least this good...
 STATION_FOUND_GAP = 0.1       # ...and this far ahead of the second one
 STATION_MIN_SCORE = 0.5       # below this, nothing is offered
 STATION_NEAR_RADIUS_KM = 25.0  # when a location is known, search only around it
+STATION_NUMBER_BONUS = 0.3     # "Matosinhos 2": the station with that number wins (trigrams ignore "2")
 
 # --- Conversation memory (ADR-003)
 MEMORY_TURNS = 3                 # previous question/answer pairs sent to the model

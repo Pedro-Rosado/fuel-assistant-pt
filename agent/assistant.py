@@ -49,7 +49,8 @@ class Trace:
 
     rung: str | None = None              # rung that produced the shown answer (None = fallback)
     attempts: int = 0                    # total agent runs
-    tool_calls: list[str] = field(default_factory=list)
+    tool_calls: list[str] = field(default_factory=list)                 # readable: "find_cheapest_nearby(place='Braga')"
+    calls: list[dict] = field(default_factory=list)                      # structured: {"name": ..., "args": {...}}
     rejections: list[list[str]] = field(default_factory=list)   # validator errors per failed attempt
     errors: list[str] = field(default_factory=list)              # provider / runtime failures
     seconds: float = 0.0
@@ -119,8 +120,11 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
                 break                            # availability problem: go to the next rung
 
             new = result["messages"][len(messages):]          # a retry returns the old messages too
+            calls = [{"name": c["name"], "args": c["args"]}
+                     for m in new if isinstance(m, AIMessage) for c in m.tool_calls]
+            trace.calls += calls
             trace.tool_calls += [f"{c['name']}({', '.join(f'{k}={v!r}' for k, v in c['args'].items())})"
-                                 for m in new if isinstance(m, AIMessage) for c in m.tool_calls]
+                                 for c in calls]
             text = _final_text(result["messages"])
             errors = validate(text, ctx.evidence)
             if not errors:

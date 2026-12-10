@@ -30,10 +30,9 @@ from agent.tools.cheapest_on_route import cheapest_on_route
 from agent.tools.geocode import geocode
 from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location
 from agent.tools.stations import find_station, station_details
-from agent.tools.text import clean_place, is_here, place_key
+from agent.tools.text import clean_place, fold, is_here, place_key
 from agent.tools.worth_it import worth_it
 from ingestion.dgeg_client import DgegClient
-
 
 log = logging.getLogger(__name__)
 
@@ -149,7 +148,7 @@ def _safe(fn):
 
 
 # -----------------------------------------------------------------------------
-# Plain functions (tested directly; also usable by the API without a model) ...
+# Plain functions (tested directly) ...
 # -----------------------------------------------------------------------------
 @_safe
 def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float) -> dict[str, Any]:
@@ -194,6 +193,7 @@ def run_cheapest_on_route(ctx: AgentContext, destination: str, origin: str | Non
                       "services": s.services} for s in result.results],
     }
 
+
 @_safe
 def run_check_worth_it(ctx: AgentContext, station_ids: list[int] | None, litres: float | None,
                        consumption_l_100km: float | None) -> dict[str, Any]:
@@ -221,6 +221,19 @@ def run_check_worth_it(ctx: AgentContext, station_ids: list[int] | None, litres:
                      "extra_minutes": o.extra_minutes} for o in result.options],
     }
 
+
+def _station_query(name: str, place: str | None) -> str:
+    """The text to search: the name plus the place, unless the name already has it.
+
+    Models split "o Intermarché de Arganil" into name="Intermarché", place="Arganil".
+    The place alone only limits the search to 25 km, where several Intermarché compete;
+    in the text it also scores ("Arganil" is in the station's name and locality).
+    """
+    if not place or fold(clean_place(place)) in fold(name):
+        return name
+    return f"{name} {clean_place(place)}"
+
+
 @_safe
 def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str | None) -> dict[str, Any]:
     near: Location | None = None
@@ -229,7 +242,7 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
         if located.status != "found":
             return _not_found_reply(located)
         near = located.location
-    found = find_station(ctx.conn, name, near=near)
+    found = find_station(ctx.conn, _station_query(name, place), near=near)
     ctx.evidence.add(found)
     if found.status == "ambiguous":
         return {"status": "ambiguous", "what": "station",

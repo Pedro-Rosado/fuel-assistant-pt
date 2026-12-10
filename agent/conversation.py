@@ -29,6 +29,7 @@ class ConversationReply:
     answer: FinalAnswer
     trace: Trace
     question: str                 # what was actually asked (a click becomes the full question)
+    model_text: str | None = None # the validated text with tags (None = fallback); for evaluations
 
 
 def match_choice(pending: memory.Pending | None, message: str) -> Location | None:
@@ -74,4 +75,5 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
                   else f"TYPE: {reply.answer.type}\n{FALLBACK_MEMORY}")
     memory.record(state, question, remembered, ctx.evidence, ctx.last_nearby)
     memory.save(conn, state)
-    return ConversationReply(answer=reply.answer, trace=reply.trace, question=question)
+    return ConversationReply(answer=reply.answer, trace=reply.trace, question=question,
+                             model_text=reply.model_text)

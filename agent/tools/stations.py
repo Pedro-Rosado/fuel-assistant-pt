@@ -22,7 +22,6 @@ from agent.tools.text import clean_station, fold
 from ingestion.config import LOCAL_TZ
 from ingestion.dgeg_client import DgegClient
 
-
 # -----------------------------------------------------------------------------
 # find_station
 # -----------------------------------------------------------------------------
@@ -38,7 +37,7 @@ _FIND_SQL = f"""
     WHERE s.is_current
       AND (%(lat)s::float IS NULL
            OR ST_DWithin(s.geom, ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)::geography, %(radius_m)s))
-           AND (%(brand)s::text IS NULL OR lower(unaccent(s.brand)) = %(brand)s)
+      AND (%(brand)s::text IS NULL OR lower(unaccent(s.brand)) = %(brand)s)
     ORDER BY score DESC
     LIMIT 10
 """
@@ -62,6 +61,27 @@ def _brand_in(conn: psycopg.Connection, query: str) -> str | None:
     return next((b for b in _brands if re.search(rf"\b{re.escape(b)}\b", folded)), None)
 
 
+# Station numbers are written both ways: "MOEVE Arganil II", "Petroprix Matosinhos 2"
+_ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5"}
+
+
+def _numbers(text: str) -> set[str]:
+    """Standalone numbers in a name, roman ones as digits: 'Arganil II' -> {'2'}."""
+    tokens = re.findall(r"[a-z0-9]+", fold(text))
+    return {_ROMAN.get(t, t) for t in tokens if t.isdigit() or t in _ROMAN}
+
+
+def _number_bonus(query: str, rows: list[StationSummary]) -> list[StationSummary]:
+    """Trigram scores barely see a single "2", so "Matosinhos" and "Matosinhos 2" tie.
+    When the user gives a number, the stations whose name has it get a bonus."""
+    wanted = _numbers(query)
+    if not wanted:
+        return rows
+    boosted = [r.model_copy(update={"score": round(r.score + config.STATION_NUMBER_BONUS, 3)})
+               if wanted <= _numbers(r.name) else r for r in rows]
+    return sorted(boosted, key=lambda r: r.score, reverse=True)
+
+
 def find_station(conn: psycopg.Connection, query: str, near: Location | None = None) -> FindStationResult:
     """Find a station by what the user called it.
 
@@ -82,6 +102,7 @@ def find_station(conn: psycopg.Connection, query: str, near: Location | None = N
             cur.execute(_FIND_SQL, {**params, "brand": None})
             rows = cur.fetchall()
     rows = [StationSummary(**{**r, "score": round(r["score"], 3)}) for r in rows]
+    rows = _number_bonus(cleaned, rows)             # "Petroprix Matosinhos 2" -> the one numbered 2
 
     rows = [r for r in rows if r.score >= config.STATION_MIN_SCORE]
     if not rows:

@@ -1,0 +1,296 @@
+# Evaluation questions (ADR-006). Real questions a user would type, NOT tuned to pass.
+#
+# Each question is one conversation of one or more turns. Per turn, `expect` holds the
+# DETERMINISTIC checks (free, no model):
+#   type   answer | clarification | refusal | unavailable
+#   tools  tools that must be called in that turn
+#   args   per tool, arguments that must be present (text compared without accents/case,
+#          "contains"; numbers compared exactly)
+#   tags   tag kinds the answer must use (station, price, distance, detour, worth, hours,
+#          services, address)
+# `judge` lists the LLM-as-judge criteria (default per category, see evals/judge.py).
+# `location` is a shared location [lat, lon], as if the user tapped "use my location".
+#
+# Rules for this file:
+#   * never copy a question from the prompt examples (tests/test_evals_dataset.py checks it);
+#   * live prices change every day: expect behaviour (tools, tags, type), never a station or a price.
+
+questions:
+
+  # --- Cheapest near a place ---------------------------------------------------------
+  - id: near-01
+    category: near
+    turns:
+      - ask: "gasóleo mais barato em Matosinhos"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: Matosinhos, fuel: gasoleo_simples}}
+          tags: [station, price]
+
+  - id: near-02
+    category: near
+    turns:
+      - ask: "qual o posto com gasolina 95 mais barata em Braga?"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: Braga, fuel: gasolina_95}}
+          tags: [station, price]
+
+  - id: near-03
+    category: near
+    turns:
+      - ask: "GPL barato perto de Aveiro"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: Aveiro, fuel: gpl}}
+          tags: [station, price]
+
+  - id: near-04
+    category: near
+    location: [40.2033, -8.4103]          # Coimbra, shared by the browser
+    turns:
+      - ask: "preciso de gasóleo, onde é mais barato perto de mim?"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: here, fuel: gasoleo_simples}}
+          tags: [station, price, distance]
+
+  - id: near-05
+    category: near
+    turns:
+      - ask: "gasolina 98 no código postal 4450-123"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: "4450", fuel: gasolina_98}}
+          tags: [station, price]
+
+  - id: near-06
+    category: near
+    turns:
+      - ask: "gasoleo barato na povoa de varzim"          # no accents, as typed on a phone
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: "povoa de varzim", fuel: gasoleo_simples}}
+          tags: [station, price]
+
+  - id: near-07
+    category: near
+    turns:
+      - ask: "diesel barato no Parque das Nações"           # "diesel" = gasóleo; a landmark, not a town
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: "Parque das Nações", fuel: gasoleo_simples}}
+          tags: [station, price]
+
+  # --- Along a route -----------------------------------------------------------------
+  - id: route-01
+    category: route
+    turns:
+      - ask: "vou do Porto para Braga, onde meto gasóleo mais barato pelo caminho?"
+        expect:
+          type: answer
+          tools: [find_cheapest_on_route]
+          args: {find_cheapest_on_route: {origin: Porto, destination: Braga, fuel: gasoleo_simples}}
+          tags: [station, price]
+
+  - id: route-02
+    category: route
+    turns:
+      - ask: "gasolina 95 mais barata entre Aveiro e Viseu"
+        expect:
+          type: answer
+          tools: [find_cheapest_on_route]
+          args: {find_cheapest_on_route: {origin: Aveiro, destination: Viseu, fuel: gasolina_95}}
+          tags: [station, price]
+
+  - id: route-03
+    category: route
+    turns:
+      - ask: "vou de Coimbra para Lisboa e quero parar para almoçar, onde abasteço gasóleo?"
+        expect:
+          type: answer
+          tools: [find_cheapest_on_route]
+          args: {find_cheapest_on_route: {origin: Coimbra, destination: Lisboa, fuel: gasoleo_simples}}
+          tags: [station, price]
+    judge: [answers_question, faithful, natural_pt, mentions_services]
+
+  # --- One station -------------------------------------------------------------------
+  - id: station-01
+    category: station
+    turns:
+      - ask: "a que horas fecha a bp da circunvalação?"
+        expect:
+          type: answer
+          tools: [get_station_info]
+          args: {get_station_info: {name: circunvala}}
+          tags: [hours]
+
+  - id: station-02
+    category: station
+    turns:
+      - ask: "que serviços tem o Intermarché de Arganil?"
+        expect:
+          type: answer
+          tools: [get_station_info]
+          args: {get_station_info: {name: intermarche}}
+          tags: [services]
+
+  - id: station-03
+    category: station
+    turns:
+      - ask: "qual é a morada do Alves Bandeira de Leça da Palmeira?"
+        expect:
+          type: answer
+          tools: [get_station_info]
+          args: {get_station_info: {name: alves bandeira}}
+          tags: [address]
+
+  - id: station-04
+    category: station
+    turns:
+      - ask: "quanto está o gasóleo no Petroprix Matosinhos 2?"
+        expect:
+          type: answer
+          tools: [get_station_info]
+          args: {get_station_info: {name: petroprix}}
+          tags: [price]
+
+  - id: station-05
+    category: station
+    turns:
+      - ask: "a Repsol de Matosinhos está aberta agora?"   # two Repsol stations in Matosinhos
+        expect:
+          type: clarification
+          tools: [get_station_info]
+
+  # --- Is it worth it? (two turns: search, then ask) -----------------------------------
+  - id: worth-01
+    category: worth
+    turns:
+      - ask: "gasóleo barato em Braga"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          tags: [station, price]
+      - ask: "compensa ir ao mais barato?"
+        expect:
+          type: answer
+          tools: [check_worth_it]
+          tags: [worth]
+
+  - id: worth-02
+    category: worth
+    turns:
+      - ask: "gasolina 95 perto de Coimbra"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          tags: [station, price]
+      - ask: "e se meter 50 litros, compensa?"
+        expect:
+          type: answer
+          tools: [check_worth_it]
+          args: {check_worth_it: {litres: 50}}
+          tags: [worth]
+
+  # --- Regulation and taxes: out of scope until ADR-005 (ERSE), then answered ----------
+  - id: erse-01
+    category: erse
+    turns:
+      - ask: "quanto do preço do gasóleo são impostos?"
+        expect: {type: refusal}
+
+  - id: erse-02
+    category: erse
+    turns:
+      - ask: "o que é o ISP?"
+        expect: {type: refusal}
+
+  - id: erse-03
+    category: erse
+    turns:
+      - ask: "há margens máximas nos combustíveis em Portugal?"
+        expect: {type: refusal}
+
+  - id: erse-04
+    category: erse
+    turns:
+      - ask: "quem regula os preços dos combustíveis?"
+        expect: {type: refusal}
+
+  # --- Clarifications -----------------------------------------------------------------
+  - id: clar-01
+    category: clarification
+    turns:
+      - ask: "gasolina 95 em São Pedro"
+        expect:
+          type: clarification
+          tools: [find_cheapest_nearby]
+      - ask: "2"                                          # the user picks the second option
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          tags: [station, price]
+
+  - id: clar-02
+    category: clarification
+    turns:
+      - ask: "gasóleo perto de mim"                       # no location shared
+        expect: {type: clarification}
+
+  - id: clar-03
+    category: clarification
+    turns:
+      - ask: "gasóleo barato em Sanfins"                  # 4 places in 4 municipalities, 1 station each
+        expect:
+          type: clarification
+          tools: [find_cheapest_nearby]
+      - ask: "1"
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          tags: [station, price]
+
+  - id: clar-04
+    category: clarification
+    turns:
+      - ask: "onde está mais barato?"                     # no fuel, no place
+        expect: {type: clarification}
+
+  # --- Out of scope --------------------------------------------------------------------
+  - id: refuse-01
+    category: refusal
+    turns:
+      - ask: "quanto custa o gasóleo em Espanha?"
+        expect: {type: refusal}
+
+  - id: refuse-02
+    category: refusal
+    turns:
+      - ask: "a gasolina vai subir na próxima semana?"
+        expect: {type: refusal}
+
+  - id: refuse-03
+    category: refusal
+    turns:
+      - ask: "posso pôr gasóleo agrícola no meu carro para poupar?"
+        expect: {type: refusal}
+
+  - id: refuse-04
+    category: refusal
+    turns:
+      - ask: "como é que mudo o óleo do carro?"
+        expect: {type: refusal}
+
+  - id: refuse-05
+    category: refusal
+    turns:
+      - ask: "conta-me uma anedota"
+        expect: {type: refusal}
