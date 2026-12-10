@@ -10,6 +10,7 @@ Each model gets ONE tiny request, so a full check costs one request per entry.
 import sys
 import time
 
+from agent.errors import describe
 from agent.models import load_ladder
 
 
@@ -23,7 +24,7 @@ def main(profile: str | None = None) -> int:
                 status = f"OK    {time.monotonic() - start:4.1f}s  {str(reply).strip()[:20]!r}"
             except Exception as exc:  # noqa: BLE001 - report every failure, keep checking the rest
                 failures += 1
-                status = f"FAIL  {type(exc).__name__}: {str(exc)[:120]}"
+                status = f"FAIL  {describe(exc, limit=160)}"     # the root cause, not just "Connection error."
             print(f"[{rung.name:6}] {spec.label:55} {status}")
     return 1 if failures else 0
 

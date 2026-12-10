@@ -6,14 +6,17 @@ tested without running any model.
 
 from __future__ import annotations
 
-from collections import defaultdict
+import re
+import shutil
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from pydantic import BaseModel, Field
 
 from evals.checks import Check
 
-RUNS_DIR = Path(__file__).with_name("runs")
+RUNS_DIR = Path(__file__).with_name("runs")                 # local working area (gitignored)
+BASELINES_DIR = Path(__file__).with_name("baselines")       # milestones, committed
 
 
 class TurnResult(BaseModel):
@@ -23,15 +26,28 @@ class TurnResult(BaseModel):
     text: str = ""                        # what the user saw
     checks: list[Check] = Field(default_factory=list)
     rung: str | None = None
+    model: str | None = None              # the model that wrote the answer (None = fallback)
     attempts: int = 0
     seconds: float = 0.0
     tool_calls: list[str] = Field(default_factory=list)
-    rejections: list[list[str]] = Field(default_factory=list)
+    rejections: list[list[str]] = Field(default_factory=list)   # QUALITY: the validator said no
+    provider_errors: list[str] = Field(default_factory=list)     # AVAILABILITY: a whole rung failed
     error: str | None = None              # the runner crashed on this turn
 
     @property
     def passed(self) -> bool:
         return self.error is None and all(c.passed for c in self.checks)
+
+    @property
+    def model_label(self) -> str:
+        """The model's name; 'fallback' when no model answered; the rung when the provider did not say."""
+        if self.rung is None:
+            return "fallback"
+        return self.model or f"{self.rung} (model not reported)"
+
+    @property
+    def retried(self) -> bool:
+        return bool(self.rejections or self.provider_errors)
 
 
 class QuestionResult(BaseModel):
@@ -67,6 +83,16 @@ def save(run: Run, markdown: str, runs_dir: Path = RUNS_DIR) -> Path:
     return path
 
 
+def save_baseline(run: Run, description: str, runs_dir: Path = RUNS_DIR,
+                  baselines_dir: Path = BASELINES_DIR) -> Path:
+    """Copy a run's report to evals/baselines/ as a milestone: '2026-12-10_1005_first-baseline.md'."""
+    slug = re.sub(r"[^a-z0-9]+", "-", description.lower()).strip("-") or "baseline"
+    baselines_dir.mkdir(parents=True, exist_ok=True)
+    target = baselines_dir / f"{run.run_id}_{slug}.md"
+    shutil.copyfile(runs_dir / f"{run.run_id}.md", target)
+    return target
+
+
 def previous_run(run_id: str, runs_dir: Path = RUNS_DIR) -> Run | None:
     """The latest saved run before this one (file names sort by date)."""
     older = sorted(p for p in runs_dir.glob("*.json") if p.stem < run_id)
@@ -87,10 +113,13 @@ def summary(run: Run) -> dict:
     return {
         "questions": len(run.questions),
         "passed": sum(q.passed for q in run.questions),
+        "turns": len(turns),
         "first_try": sum(t.attempts == 1 for t in answered),
+        "rejected": sum(bool(t.rejections) for t in answered),             # quality
+        "provider_failures": sum(bool(t.provider_errors) for t in answered),  # availability
         "fallback": sum(any(c.name == "no_fallback" and not c.passed for c in t.checks) for t in answered),
         "errors": sum(t.error is not None for t in turns),
-        "turns": len(turns),
+        "models": Counter(t.model_label for t in answered),
         "mean_s": round(sum(t.seconds for t in answered) / len(answered), 1) if answered else 0.0,
         "max_s": max((t.seconds for t in answered), default=0.0),
     }
@@ -115,8 +144,11 @@ def markdown(run: Run, before: Run | None = None) -> str:
         "",
         f"**{s['passed']}/{s['questions']} questions pass ({_pct(s['passed'], s['questions'])})** · "
         f"first try {_pct(s['first_try'], s['turns'] - s['errors'])} of turns · "
-        f"fallback {s['fallback']} · errors {s['errors']} · "
         f"time per turn {s['mean_s']}s mean, {s['max_s']}s max",
+        "",
+        "| Quality: rejected by the validator | Availability: rung failures | Fallback answers | Crashes |",
+        "|---|---|---|---|",
+        f"| {s['rejected']} turns | {s['provider_failures']} turns | {s['fallback']} | {s['errors']} |",
         "",
     ]
     if before is not None:
@@ -132,27 +164,47 @@ def markdown(run: Run, before: Run | None = None) -> str:
         passed = sum(q.passed for q in items)
         lines.append(f"| {category} | {passed}/{len(items)} |")
 
-    lines += ["", "## Questions", "", "| Id | Result | Failed checks | Attempts | Seconds |", "|---|---|---|---|---|"]
+    lines += ["", "## Models that answered", "", "| Model | Turns |", "|---|---|"]
+    lines += [f"| {model} | {n} |" for model, n in s["models"].most_common()]
+
+    lines += ["", "## Questions", "",
+              "| Id | Result | Failed checks | Attempts | Seconds | Model |", "|---|---|---|---|---|---|"]
     for q in run.questions:
         result = "✅" if q.passed else "❌"
         attempts = " + ".join(str(t.attempts) for t in q.turns)
         seconds = " + ".join(f"{t.seconds:.1f}" for t in q.turns)
-        lines.append(f"| {q.id} | {result} | {', '.join(q.failed_checks) or ''} | {attempts} | {seconds} |")
+        models = " + ".join(t.model_label for t in q.turns)
+        lines.append(f"| {q.id} | {result} | {', '.join(q.failed_checks) or ''} | {attempts} | {seconds} | {models} |")
 
     failed = [q for q in run.questions if not q.passed]
     if failed:
         lines += ["", "## Failures in detail", ""]
         for q in failed:
-            lines.append(f"### {q.id}")
-            for i, t in enumerate(q.turns, start=1):
-                lines.append(f"- **T{i}** `{t.question}` → **{t.type}** (rung {t.rung or 'fallback'})")
-                lines += [f"  - ❌ {c.name}: {c.detail}" for c in t.checks if not c.passed]
-                if t.error:
-                    lines.append(f"  - 💥 {t.error}")
-                lines += [f"  - tool: `{call}`" for call in t.tool_calls]
-                lines += [f"  - rejected: {r}" for r in t.rejections]
-                if t.text:
-                    shown = t.text.replace("\n", " ")
-                    lines.append(f"  - shown: {shown[:300]}")
-            lines.append("")
+            lines += _detail(q)
+
+    # Passed, but not at the first attempt: right for the user, costly in quota and time
+    retried = [q for q in run.questions if q.passed and any(t.retried for t in q.turns)]
+    if retried:
+        lines += ["", "## Passed after retries", ""]
+        for q in retried:
+            lines += _detail(q)
     return "\n".join(lines) + "\n"
+
+
+def _detail(q: QuestionResult) -> list[str]:
+    """Everything needed to understand one question without running it again."""
+    lines = [f"### {q.id}"]
+    for i, t in enumerate(q.turns, start=1):
+        lines.append(f"- **T{i}** `{t.question}` → **{t.type}** "
+                     f"(model {t.model_label}, {t.attempts} attempts)")
+        lines += [f"  - ❌ {c.name}: {c.detail}" for c in t.checks if not c.passed]
+        if t.error:
+            lines.append(f"  - 💥 {t.error}")
+        lines += [f"  - ⚠️ provider: {e}" for e in t.provider_errors]
+        lines += [f"  - tool: `{call}`" for call in t.tool_calls]
+        lines += [f"  - rejected: {r}" for r in t.rejections]
+        if t.text:
+            shown = t.text.replace("\n", " ")
+            lines.append(f"  - shown: {shown[:300]}")
+    lines.append("")
+    return lines

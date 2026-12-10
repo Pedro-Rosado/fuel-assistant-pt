@@ -173,3 +173,13 @@ def test_history_is_sent_for_follow_ups(env):
     ask("e de gasolina?", conn, history=[HumanMessage("gasóleo barato em Matosinhos")],
         ladder=[_rung("medium", model)], context=ctx)
     assert "gasóleo barato em Matosinhos" in seen
+
+
+def test_the_model_that_answered_is_recorded():
+    """The provider chain can switch models silently; the response metadata tells which one answered."""
+    from agent.assistant import _model_name
+    messages = [AIMessage(content="", tool_calls=[]),
+                AIMessage(content="TYPE: answer\n...", response_metadata={"model_name": "openai/gpt-oss-20b"})]
+    assert _model_name(messages) == "openai/gpt-oss-20b"
+    assert _model_name([AIMessage(content="x", response_metadata={"model": "qwen3:8b"})]) == "qwen3:8b"   # Ollama
+    assert _model_name([]) is None

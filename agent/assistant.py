@@ -31,6 +31,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from agent.agent_tools import AGENT_TOOLS, AgentContext
 from agent.answer import FinalAnswer, fallback, render, validate
+from agent.errors import describe
 from agent.models import Rung, load_ladder
 from agent.prompts import system_prompt
 
@@ -48,11 +49,12 @@ class Trace:
     """What happened, for logs, observability and tests."""
 
     rung: str | None = None              # rung that produced the shown answer (None = fallback)
+    model: str | None = None             # model that wrote it, as the provider reports it
     attempts: int = 0                    # total agent runs
     tool_calls: list[str] = field(default_factory=list)                 # readable: "find_cheapest_nearby(place='Braga')"
     calls: list[dict] = field(default_factory=list)                      # structured: {"name": ..., "args": {...}}
     rejections: list[list[str]] = field(default_factory=list)   # validator errors per failed attempt
-    errors: list[str] = field(default_factory=list)              # provider / runtime failures
+    errors: list[str] = field(default_factory=list)              # provider / runtime failures (root cause)
     seconds: float = 0.0
 
 
@@ -67,6 +69,14 @@ def _final_text(messages: list[BaseMessage]) -> str:
     """The model's last message, without hidden reasoning."""
     last = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
     return _THINK.sub("", last.text if last else "").strip()
+
+
+def _model_name(messages: list[BaseMessage]) -> str | None:
+    """The model behind the last answer. Inside a rung the provider chain may have
+    switched models silently; the response metadata says which one really answered."""
+    last = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+    meta = last.response_metadata if last else {}
+    return meta.get("model_name") or meta.get("model")
 
 
 def _correction(errors: list[str]) -> HumanMessage:
@@ -115,8 +125,8 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
                 result = agent.invoke({"messages": messages}, context=ctx,
                                       config={"recursion_limit": RECURSION_LIMIT})
             except Exception as exc:  # noqa: BLE001 - every provider of the rung failed, or a loop
-                trace.errors.append(f"{rung.name}#{attempt}: {type(exc).__name__}: {str(exc)[:160]}")
-                log.warning("Rung %s attempt %s failed: %s", rung.name, attempt, exc)
+                trace.errors.append(f"{rung.name}#{attempt}: {describe(exc)}")
+                log.warning("Rung %s attempt %s failed: %s", rung.name, attempt, describe(exc))
                 break                            # availability problem: go to the next rung
 
             new = result["messages"][len(messages):]          # a retry returns the old messages too
@@ -129,6 +139,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
             errors = validate(text, ctx.evidence)
             if not errors:
                 trace.rung = rung.name
+                trace.model = _model_name(result["messages"])
                 trace.seconds = round(time.monotonic() - started, 2)
                 return AssistantReply(render(text, ctx.evidence), trace, model_text=text)
 

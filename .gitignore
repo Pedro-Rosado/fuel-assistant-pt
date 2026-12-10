@@ -4,3 +4,5 @@ __pycache__/
 .env
 *.parquet
 logs/local_run.json
+# Evaluation runs: local working area; milestones are copied to evals/baselines/
+evals/runs/
