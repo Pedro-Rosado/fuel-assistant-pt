@@ -77,7 +77,9 @@ def test_valid_answer_on_first_try(env):
     conn, ctx, sid = env
     model = ScriptedModel(messages=iter([
         SEARCH,
-        AIMessage(content=f"TYPE: answer\nO mais barato é o {{station:{sid}}}, a {{price:{sid}:2101}}."),
+        AIMessage(content=f"TYPE: answer\nO mais barato é o {{station:{sid}}}, a {{price:{sid}:2101}}.",
+                  usage_metadata={"input_tokens": 3000, "output_tokens": 40, "total_tokens": 3040,
+                                  "input_token_details": {"cache_read": 2000}}),
     ]))
     reply = ask("gasóleo barato em Matosinhos", conn, ladder=[_rung("medium", model)], context=ctx)
 
@@ -85,6 +87,8 @@ def test_valid_answer_on_first_try(env):
     assert "1,919 €/l" in reply.answer.text                      # rendered from the tool result
     assert reply.trace.rung == "medium" and reply.trace.attempts == 1
     assert reply.trace.tool_calls[0].startswith("find_cheapest_nearby(place='Matosinhos'")
+    assert reply.trace.model_calls == 2                              # the tool call, then the answer
+    assert (reply.trace.tokens_in, reply.trace.tokens_cached, reply.trace.tokens_out) == (3000, 2000, 40)
 
 
 def test_rejected_answer_is_retried_with_the_errors(env):

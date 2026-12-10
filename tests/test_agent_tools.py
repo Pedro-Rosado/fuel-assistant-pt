@@ -11,8 +11,8 @@ import pytest
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from agent import config as agent_config
-from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, _resolve, _said, _station_query, run_check_worth_it,
-                               run_cheapest_nearby, run_station_info)
+from agent.agent_tools import (AGENT_TOOLS, FUELS, AgentContext, _resolve, _said, _station_query, fuel_id,
+                               run_check_worth_it, run_cheapest_nearby, run_station_info)
 from agent.tools import live_prices as lp
 from agent.tools.schemas import Location
 from ingestion import config as ingestion_config
@@ -32,7 +32,19 @@ def test_runtime_context_is_hidden_from_the_model():
 
 def test_arguments_carry_their_descriptions():
     params = convert_to_openai_tool(AGENT_TOOLS[0])["function"]["parameters"]["properties"]
-    assert "gasoleo_simples" in params["fuel"]["description"]
+    assert "gasolina 95" in params["fuel"]["description"]
+    assert "enum" not in params["fuel"]                         # free text: no 12-name list in every call
+
+
+@pytest.mark.parametrize("written, expected", [
+    ("gasóleo", 2101), ("Diesel", 2101), ("gasoleo_simples", 2101), (None, 2101),   # default
+    ("gasóleo aditivado", 2105), ("gasolina", 3201), ("gasolina 95 simples", 3201),
+    ("98", 3400), ("GPL", 1120),
+    ("gasóleo agrícola", None), ("gasóleo de aquecimento", None),                   # never for a car
+    ("querosene", None),
+])
+def test_fuel_written_as_people_write_it(written, expected):
+    assert fuel_id(written) == expected
 
 
 def test_place_and_origin_are_required():
@@ -134,6 +146,11 @@ def test_nearby_returns_compact_ids_and_fills_evidence(ctx):
     assert first["station_id"] in ctx.evidence.stations
     assert (first["station_id"], 2101) in ctx.evidence.prices
     assert ctx.last_nearby is not None
+
+
+def test_off_road_fuel_is_refused_before_any_search():
+    reply = run_cheapest_nearby(AgentContext(conn=None), "Braga", "gasóleo agrícola", 5)   # no DB touched
+    assert reply["status"] == "not_allowed" and "refusal" in reply["next"]
 
 
 @needs_db

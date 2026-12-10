@@ -5,7 +5,7 @@ Three design rules, because these signatures and docstrings ARE part of the prom
 1. Few, coarse tools. Each tool does a whole job (e.g. resolve the place AND find
    the cheapest stations), so a question needs fewer model calls -> less quota.
 2. Simple arguments. The model passes words and ids ("NorteShopping",
-   "gasoleo_simples", 65231), never coordinates or objects. Anything complex stays
+   "gasóleo", 65231), never coordinates or objects. Anything complex stays
    on the server, in the per-request AgentContext. Places are REQUIRED arguments
    ("here" for the user's own location): models skip optional arguments.
 3. Compact results. The model gets only what it needs to write tags (ids, names,
@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 import psycopg
@@ -54,10 +54,55 @@ FUELS: dict[str, int] = {
     "gnc_kg": 1143,
     "gnl_kg": 1142,
 }
-FuelName = Literal[
-    "gasoleo_simples", "gasoleo_especial", "biodiesel_b15", "gasolina_95", "gasolina_95_especial",
-    "gasolina_98", "gasolina_98_especial", "gasolina_mistura_2_tempos", "gpl", "gnc_m3", "gnc_kg", "gnl_kg",
-]
+
+# What people (and models) write -> fuel. Keys are compared after _fuel_key().
+# The model passes the fuel as free text: a Literal of 12 names, repeated in three
+# tool schemas, cost ~300 tokens in EVERY call and rejected near misses ("gasoleo").
+_FUEL_ALIASES: dict[str, str] = {
+    "gasoleo": "gasoleo_simples", "diesel": "gasoleo_simples", "gasoleo normal": "gasoleo_simples",
+    "gasoleo aditivado": "gasoleo_especial", "gasoleo premium": "gasoleo_especial",
+    "diesel aditivado": "gasoleo_especial", "diesel premium": "gasoleo_especial",
+    "biodiesel": "biodiesel_b15", "b15": "biodiesel_b15",
+    "gasolina": "gasolina_95", "95": "gasolina_95", "sem chumbo": "gasolina_95",
+    "sem chumbo 95": "gasolina_95", "gasolina normal": "gasolina_95",
+    "gasolina 95 aditivada": "gasolina_95_especial", "gasolina aditivada": "gasolina_95_especial",
+    "95 especial": "gasolina_95_especial", "gasolina premium": "gasolina_95_especial",
+    "98": "gasolina_98", "sem chumbo 98": "gasolina_98", "98 especial": "gasolina_98_especial",
+    "gasolina 98 aditivada": "gasolina_98_especial",
+    "mistura": "gasolina_mistura_2_tempos", "2 tempos": "gasolina_mistura_2_tempos",
+    "gpl auto": "gpl", "autogas": "gpl",
+    "gnc": "gnc_m3", "gas natural": "gnc_m3", "gnl": "gnl_kg",
+}
+# Asked for, but not sold for cars: refused with a reason, never searched.
+_OFF_ROAD = ("agricola", "colorido", "aquecimento")
+
+
+def _fuel_key(text: str) -> str:
+    """'Gasóleo_Simples' -> 'gasoleo simples'; 'gasolina 95 simples' -> 'gasolina 95'."""
+    key = " ".join(fold(text).replace("_", " ").replace("-", " ").split())
+    return key.removesuffix(" simples") if key.endswith(" simples") and key != "gasoleo simples" else key
+
+
+def fuel_id(text: str | None) -> int | None:
+    """The DGEG fuel id for what was written, or None if it is not a road fuel we know.
+    Empty means the default, gasóleo simples."""
+    if not text or not text.strip():
+        return FUELS["gasoleo_simples"]
+    key = _fuel_key(text)
+    if any(word in key for word in _OFF_ROAD):
+        return None
+    name = key.replace(" ", "_") if key.replace(" ", "_") in FUELS else _FUEL_ALIASES.get(key)
+    return FUELS.get(name) if name else None
+
+
+def _bad_fuel(text: str) -> dict[str, Any]:
+    """What the model is told when the fuel is unknown or not for cars."""
+    if any(word in _fuel_key(text) for word in _OFF_ROAD):
+        return {"status": "not_allowed",
+                "next": "Reply with TYPE: refusal: that fuel is not for road vehicles (illegal in a car)."}
+    return {"status": "unknown_fuel",
+            "next": "Call again with fuel as one of: gasóleo, gasóleo especial, gasolina 95, "
+                    "gasolina 95 especial, gasolina 98, gasolina 98 especial, GPL, GNC, GNL, biodiesel."}
 
 
 @dataclass
@@ -152,18 +197,20 @@ def _safe(fn):
 # -----------------------------------------------------------------------------
 @_safe
 def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float) -> dict[str, Any]:
+    fid = fuel_id(fuel)
+    if fid is None:
+        return _bad_fuel(fuel)
     located = _resolve(ctx, place)
     if located.status != "found":
         return _not_found_reply(located)
-    fuel_id = FUELS[fuel]
-    result = cheapest_nearby(ctx.conn, located.location, fuel_id, radius_km=radius_km, client=ctx.dgeg)
+    result = cheapest_nearby(ctx.conn, located.location, fid, radius_km=radius_km, client=ctx.dgeg)
     ctx.evidence.add(result)
     ctx.last_nearby = result
     if not result.results:
         return {"status": "no_stations", "place": located.location.label, "radius_km": result.radius_km,
                 "next": "Say none were found and offer a larger radius (call again with radius_km up to 50)."}
     return {
-        "status": "ok", "place": located.location.label, "fuel_id": fuel_id, "fuel": result.fuel_name,
+        "status": "ok", "place": located.location.label, "fuel_id": fid, "fuel": result.fuel_name,
         "radius_km": result.radius_km, "stations_in_radius": result.n_stations,
         "cheapest": [{"station_id": s.station_id, "name": s.station_name, "price_eur": str(s.price_eur),
                       "distance_km": s.distance_km} for s in result.results],
@@ -173,20 +220,23 @@ def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_
 
 @_safe
 def run_cheapest_on_route(ctx: AgentContext, destination: str, origin: str | None, fuel: str) -> dict[str, Any]:
+    fid = fuel_id(fuel)
+    if fid is None:
+        return _bad_fuel(fuel)
     start = _resolve(ctx, origin)
     if start.status != "found":
         return _not_found_reply(start, "origin")
     end = _resolve(ctx, destination)
     if end.status != "found":
         return _not_found_reply(end, "destination")
-    fuel_id = FUELS[fuel]
-    result = cheapest_on_route(ctx.conn, start.location, end.location, fuel_id, client=ctx.dgeg, http=ctx.http)
+    result = cheapest_on_route(ctx.conn, start.location, end.location, fid, client=ctx.dgeg, http=ctx.http)
     ctx.evidence.add(result)
     if result.status == "unavailable":
         return {"status": "unavailable", "next": "Reply with TYPE: unavailable: the route could not be computed."}
     return {
         "status": "ok" if result.results else "no_stations",
-        "origin": start.location.label, "destination": end.location.label, "fuel_id": fuel_id,
+        "origin": start.location.label, "destination": end.location.label, "fuel_id": fid,
+        "fuel": result.fuel_name,
         "route_km": result.route_km, "route_minutes": result.route_minutes,
         "cheapest": [{"station_id": s.station_id, "name": s.station_name, "price_eur": str(s.price_eur),
                       "km_from_start": s.km_from_start, "detour_minutes": s.detour_minutes,
@@ -236,6 +286,9 @@ def _station_query(name: str, place: str | None) -> str:
 
 @_safe
 def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str | None) -> dict[str, Any]:
+    live_fuel = fuel_id(fuel) if fuel else None          # optional: refresh this fuel's price live
+    if fuel and live_fuel is None:
+        return _bad_fuel(fuel)
     near: Location | None = None
     if place:
         located = _resolve(ctx, place)
@@ -252,7 +305,7 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
         return {"status": "not_found", "what": "station",
                 "next": "Reply with TYPE: clarification: ask for the brand and the town."}
     card = station_details(ctx.conn, found.station.station_id,
-                           live_fuel_id=FUELS[fuel] if fuel else None, client=ctx.dgeg)
+                           live_fuel_id=live_fuel, client=ctx.dgeg)
     ctx.evidence.add(card)
     return {
         "status": "ok", "station_id": card.station_id, "name": card.name, "open_now": card.open_now,
@@ -267,32 +320,28 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
 # `runtime` is injected by LangChain and hidden from the model.
 # -----------------------------------------------------------------------------
 @tool(parse_docstring=True)
-def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], place: str,
-                         fuel: FuelName = "gasoleo_simples", radius_km: float = 5.0) -> dict[str, Any]:
-    """Find the cheapest stations selling a fuel near a place in mainland Portugal.
+def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], place: str, fuel: str = "gasóleo",
+                         radius_km: float = 5.0) -> dict[str, Any]:
+    """Cheapest stations selling a fuel near a place in mainland Portugal.
 
     Args:
-        place: the place the user named, e.g. "NorteShopping", "Matosinhos", "4450-123".
-            Write "here" when the user means where they are ("perto de mim").
-        fuel: the fuel; if the user only says "gasóleo" use gasoleo_simples, if
-            "gasolina" use gasolina_95, and say so in the answer.
-        radius_km: search radius in km, straight line (default 5, max 50).
+        place: the place named, e.g. "NorteShopping", "4450-123"; "here" for "perto de mim".
+        fuel: as the user said it, e.g. "gasóleo", "gasolina 95", "gasolina 98", "GPL".
+        radius_km: search radius in km (default 5, max 50).
     """
     return run_cheapest_nearby(runtime.context, place, fuel, radius_km)
 
 
 @tool(parse_docstring=True)
-def find_cheapest_on_route(runtime: ToolRuntime[AgentContext], destination: str,
-                           origin: str, fuel: FuelName = "gasoleo_simples") -> dict[str, Any]:
-    """Find the cheapest stations along a driving route, ranked by price.
-    Each result has its position on the route, the detour and the station's services
-    (e.g. Restaurante, Cafetaria): mention them when the user plans a stop.
+def find_cheapest_on_route(runtime: ToolRuntime[AgentContext], destination: str, origin: str,
+                           fuel: str = "gasóleo") -> dict[str, Any]:
+    """Cheapest stations along a driving route, by price, with detour and services
+    (mention services such as Restaurante when the user plans a stop).
 
     Args:
-        destination: where the user is going, as written ("Braga", "Lisboa").
-        origin: where the user starts, as written ("Porto"). Write "here" when the
-            user starts where they are or names no origin.
-        fuel: the fuel (same rule as find_cheapest_nearby).
+        destination: where the user is going, e.g. "Braga".
+        origin: where the user starts; "here" if they start where they are or say nothing.
+        fuel: as the user said it, e.g. "gasóleo", "gasolina 95".
     """
     return run_cheapest_on_route(runtime.context, destination, origin, fuel)
 
@@ -300,28 +349,26 @@ def find_cheapest_on_route(runtime: ToolRuntime[AgentContext], destination: str,
 @tool(parse_docstring=True)
 def check_worth_it(runtime: ToolRuntime[AgentContext], station_ids: list[int] | None = None,
                    litres: float | None = None, consumption_l_100km: float | None = None) -> dict[str, Any]:
-    """Is it worth driving to a cheaper station instead of the nearest one?
-    Uses the results of the last find_cheapest_nearby call. Savings are in euros;
-    the extra minutes are reported, never priced.
+    """Is a cheaper station worth the drive, instead of the nearest one? Uses the last
+    find_cheapest_nearby search.
 
     Args:
-        station_ids: stations to evaluate (default: all from the last search).
-        litres: litres the user will buy, only if the user said it.
-        consumption_l_100km: the car's consumption, only if the user said it.
+        station_ids: stations to compare (default: all from that search).
+        litres: only if the user said it.
+        consumption_l_100km: only if the user said it.
     """
     return run_check_worth_it(runtime.context, station_ids, litres, consumption_l_100km)
 
 
 @tool(parse_docstring=True)
 def get_station_info(runtime: ToolRuntime[AgentContext], name: str, place: str | None = None,
-                     fuel: FuelName | None = None) -> dict[str, Any]:
-    """Details of one station: address, today's hours and whether it is open now,
-    services, payment methods and the price of every fuel it sells.
+                     fuel: str | None = None) -> dict[str, Any]:
+    """One station: address, today's hours and open now, services, and its fuel prices.
 
     Args:
-        name: how the user called it ("Galp da Boavista", "Repsol Matosinhos").
-        place: town or area, if the user gave one apart from the name.
-        fuel: if the user asks about one fuel's price now, to refresh it live.
+        name: as the user called it, e.g. "Galp da Boavista".
+        place: town or area, if given apart from the name.
+        fuel: if the user asks one fuel's price now (refreshed live).
     """
     return run_station_info(runtime.context, name, place, fuel)
 

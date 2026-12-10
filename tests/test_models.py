@@ -21,15 +21,18 @@ def test_production_has_two_rungs_in_order(keys):
     assert [r.name for r in ladder] == ["medium", "large"]
 
 
-def test_each_rung_starts_on_groq_and_falls_back_to_openrouter(keys):
-    medium = load_ladder("production")[0]
-    assert isinstance(medium.primary, ChatGroq)
-    assert medium.primary.model_name == "qwen/qwen3.8-27b"
-    fallback = medium.models[1]
-    assert isinstance(fallback, ChatOpenAI)
-    assert fallback.model_name == "google/gemma-4-31b-it:free"
-    assert str(fallback.openai_api_base) == OPENROUTER_URL
-    assert isinstance(medium.fallback_middleware, ModelFallbackMiddleware)
+def test_every_rung_starts_on_groq_and_has_two_providers(keys):
+    """The RULE, not today's model names (those change with the free catalogs):
+    Groq first (fastest), and a second provider in every rung, so one provider down
+    or blocked never empties a rung (2026-12-10: Groq blocked by a corporate proxy)."""
+    for rung in load_ladder("production"):
+        assert isinstance(rung.primary, ChatGroq)
+        assert {spec.provider for spec in rung.specs} >= {"groq", "openrouter"}
+        assert isinstance(rung.fallback_middleware, ModelFallbackMiddleware)
+        for spec, model in zip(rung.specs, rung.models):
+            if spec.provider == "openrouter":
+                assert isinstance(model, ChatOpenAI)
+                assert str(model.openai_api_base) == OPENROUTER_URL
 
 
 def test_no_silent_retries_inside_a_provider(keys):

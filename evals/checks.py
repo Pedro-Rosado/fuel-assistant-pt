@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from agent.agent_tools import AGENT_TOOLS
+from agent.agent_tools import AGENT_TOOLS, fuel_id
 from agent.answer import FinalAnswer
 from agent.answer.validate import TAG
 from agent.assistant import Trace
@@ -16,7 +16,7 @@ from agent.tools.text import fold
 from evals.dataset import Expect
 
 
-# Each tool's default arguments: a model that leaves `fuel` out gets "gasoleo_simples",
+# Each tool's default arguments: a model that leaves `fuel` out gets "gasóleo" (simples),
 # which is as right as writing it (route-03 in the first full run).
 _DEFAULTS = {t.name: {k: v.get("default") for k, v in t.args.items()} for t in AGENT_TOOLS}
 
@@ -27,10 +27,13 @@ class Check(BaseModel):
     detail: str = ""              # what was found instead, when it failed
 
 
-def _matches(actual, expected: str | float) -> bool:
-    """Numbers: equal. Text: contained, ignoring accents and case ("Braga" in "Braga, Portugal")."""
+def _matches(actual, expected: str | float, key: str = "") -> bool:
+    """Numbers: equal. Fuels: the same fuel ("gasóleo" = "gasoleo_simples").
+    Text: contained, ignoring accents and case ("Braga" in "Braga, Portugal")."""
     if actual is None:
         return False
+    if key == "fuel":
+        return fuel_id(str(actual)) == fuel_id(str(expected))
     if isinstance(expected, (int, float)) and not isinstance(expected, bool):
         try:
             return abs(float(actual) - float(expected)) < 1e-9
@@ -54,7 +57,7 @@ def check_turn(expect: Expect, answer: FinalAnswer, trace: Trace, model_text: st
         for key, value in args.items():
             default = _DEFAULTS[tool].get(key)
             seen = [default if a.get(key) is None else a.get(key) for a in tool_args]
-            ok = any(_matches(v, value) for v in seen)
+            ok = any(_matches(v, value, key) for v in seen)
             checks.append(Check(name=f"arg:{tool}.{key}", passed=ok,
                                 detail="" if ok else f"expected {value!r}, got {seen}"))
 

@@ -62,3 +62,10 @@ def test_an_omitted_argument_counts_as_the_tool_default():
                     args={"find_cheapest_on_route": {"fuel": "gasoleo_simples"}})
     trace = _trace(("find_cheapest_on_route", {"origin": "Coimbra", "destination": "Lisboa"}))
     assert _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "TYPE: answer\nx")) == {}
+
+
+def test_the_fuel_is_compared_as_a_fuel():
+    """The model writes fuels freely: "gasóleo" is the expected "gasoleo_simples"."""
+    trace = _trace(("find_cheapest_nearby", {"place": "Braga", "fuel": "gasóleo"}))
+    assert _failed(check_turn(EXPECT, FinalAnswer(type="answer", text=""), trace,
+                              "TYPE: answer\n{station:1} {price:1:2101}")) == {}

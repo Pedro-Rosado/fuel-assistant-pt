@@ -33,7 +33,7 @@ from agent.agent_tools import AGENT_TOOLS, AgentContext
 from agent.answer import FinalAnswer, fallback, render, validate
 from agent.errors import describe
 from agent.models import Rung, load_ladder
-from agent.prompts import system_prompt
+from agent.prompts import SYSTEM_PROMPT
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +56,10 @@ class Trace:
     calls: list[dict] = field(default_factory=list)                      # structured: {"name": ..., "args": {...}}
     rejections: list[list[str]] = field(default_factory=list)   # validator errors per failed attempt
     errors: list[str] = field(default_factory=list)              # provider / runtime failures (root cause)
+    model_calls: int = 0                 # model responses, over all attempts (each one costs quota)
+    tokens_in: int = 0                   # as counted by the providers (usage_metadata)
+    tokens_cached: int = 0               # part of tokens_in served from the provider's prompt cache
+    tokens_out: int = 0
     seconds: float = 0.0
 
 
@@ -80,6 +84,20 @@ def _model_name(messages: list[BaseMessage]) -> str | None:
     return meta.get("model_name") or meta.get("model")
 
 
+def _count_usage(trace: Trace, messages: list[BaseMessage]) -> None:
+    """Add the tokens the providers report for these model responses. Every response
+    re-sends the whole context (prompt, tools, history, tool results): this is what
+    the tokens-per-minute quotas count, except the part served from the provider's
+    prompt cache (Groq does not count cached tokens toward its limits)."""
+    for m in messages:
+        if isinstance(m, AIMessage):
+            trace.model_calls += 1
+            usage = m.usage_metadata or {}
+            trace.tokens_in += usage.get("input_tokens", 0)
+            trace.tokens_cached += (usage.get("input_token_details") or {}).get("cache_read", 0)
+            trace.tokens_out += usage.get("output_tokens", 0)
+
+
 def _correction(errors: list[str]) -> HumanMessage:
     """What the model reads when its answer was rejected."""
     bullet_list = "\n".join(f"- {e}" for e in errors)
@@ -93,7 +111,7 @@ def _correction(errors: list[str]) -> HumanMessage:
 
 def _build_agent(rung: Rung):
     middleware = [rung.fallback_middleware] if rung.fallback_middleware else []
-    return create_agent(model=rung.primary, tools=AGENT_TOOLS, system_prompt=system_prompt(),
+    return create_agent(model=rung.primary, tools=AGENT_TOOLS, system_prompt=SYSTEM_PROMPT,
                         middleware=middleware, context_schema=AgentContext)
 
 
@@ -131,6 +149,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
                 break                            # availability problem: go to the next rung
 
             new = result["messages"][len(messages):]          # a retry returns the old messages too
+            _count_usage(trace, new)
             calls = [{"name": c["name"], "args": c["args"]}
                      for m in new if isinstance(m, AIMessage) for c in m.tool_calls]
             trace.calls += calls

@@ -50,8 +50,9 @@ def run_question(question: Question, conn: psycopg.Connection, ladder, run_id: s
             ask=turn.ask, question=reply.question, type=reply.answer.type, text=reply.answer.text,
             checks=check_turn(turn.expect, reply.answer, trace, reply.model_text),
             rung=trace.rung, model=trace.model, primary=trace.primary, attempts=trace.attempts,
-            seconds=trace.seconds, tool_calls=trace.tool_calls, rejections=trace.rejections,
-            provider_errors=trace.errors))
+            seconds=trace.seconds, model_calls=trace.model_calls, tokens_in=trace.tokens_in,
+            tokens_cached=trace.tokens_cached, tokens_out=trace.tokens_out,
+            tool_calls=trace.tool_calls, rejections=trace.rejections, provider_errors=trace.errors))
     return result
 
 

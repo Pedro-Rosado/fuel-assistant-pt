@@ -4,7 +4,7 @@ and its examples must obey the rules they teach (a bad example teaches a bad hab
 import re
 
 from agent.answer.validate import _FREE_FACT, _TAG_ARITY, TAG, TYPES
-from agent.prompts import SYSTEM_PROMPT, system_prompt
+from agent.prompts import SYSTEM_PROMPT
 
 # The example answers: each "TYPE: ..." block up to the next blank line
 EXAMPLES = re.findall(r"(TYPE: \w+\n.+?)(?:\n\n|\Z)", SYSTEM_PROMPT.split("# Examples")[1], re.S)
@@ -39,10 +39,10 @@ def test_examples_never_type_facts_by_hand():
         assert not _FREE_FACT.search(body), f"example types a fact by hand: {example!r}"
 
 
-def test_prompt_stays_short():
-    # Sent with every model call: about 4 characters per token -> keep under ~1,200 tokens
-    assert len(system_prompt()) < 4800
-
-
-def test_current_time_is_included():
-    assert "Current date and time in Portugal" in system_prompt()
+def test_prompt_is_a_constant():
+    """Identical in every call, so the provider's prompt cache can serve it: no date,
+    no time, nothing per user (the size budget is in tests/test_token_budget.py)."""
+    import agent.prompts as prompts
+    assert isinstance(prompts.SYSTEM_PROMPT, str)
+    assert not hasattr(prompts, "system_prompt")              # no function that could add the time
+    assert not re.search(r"\b20\d\d-\d\d-\d\d\b", SYSTEM_PROMPT)

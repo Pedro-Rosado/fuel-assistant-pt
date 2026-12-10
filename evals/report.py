@@ -30,6 +30,10 @@ class TurnResult(BaseModel):
     primary: str | None = None            # the rung's first model; a different `model` = chain fallback
     attempts: int = 0
     seconds: float = 0.0
+    model_calls: int = 0                  # model responses over all attempts
+    tokens_in: int = 0                    # as reported by the providers
+    tokens_cached: int = 0                # part of tokens_in from the prompt cache (free of rate limits on Groq)
+    tokens_out: int = 0
     tool_calls: list[str] = Field(default_factory=list)
     rejections: list[list[str]] = Field(default_factory=list)   # QUALITY: the validator said no
     provider_errors: list[str] = Field(default_factory=list)     # AVAILABILITY: a whole rung failed
@@ -113,6 +117,10 @@ def _pct(part: int, total: int) -> str:
     return f"{100 * part / total:.0f}%" if total else "-"
 
 
+def _per(total: int, count: int) -> str:
+    return f"{total / count:,.0f}" if count else "-"
+
+
 def summary(run: Run) -> dict:
     """The headline numbers of a run."""
     turns = [t for q in run.questions for t in q.turns]
@@ -128,6 +136,10 @@ def summary(run: Run) -> dict:
         "fallback": sum(any(c.name == "no_fallback" and not c.passed for c in t.checks) for t in answered),
         "errors": sum(t.error is not None for t in turns),
         "models": Counter(t.model_label for t in answered),
+        "model_calls": sum(t.model_calls for t in answered),
+        "tokens_in": sum(t.tokens_in for t in answered),
+        "tokens_cached": sum(t.tokens_cached for t in answered),
+        "tokens_out": sum(t.tokens_out for t in answered),
         "mean_s": round(sum(t.seconds for t in answered) / len(answered), 1) if answered else 0.0,
         "max_s": max((t.seconds for t in answered), default=0.0),
     }
@@ -160,6 +172,11 @@ def markdown(run: Run, before: Run | None = None) -> str:
         f"| {s['rejected']} turns | {s['chain_fallbacks']} turns | {s['provider_failures']} turns "
         f"| {s['fallback']} | {s['errors']} |",
         "",
+        f"**Cost:** {s['model_calls']} model calls · {s['tokens_in']:,} tokens in "
+        f"({_pct(s['tokens_cached'], s['tokens_in'])} from the prompt cache), {s['tokens_out']:,} out · "
+        f"{_per(s['tokens_in'], s['model_calls'])} tokens in per call · "
+        f"{_per(s['tokens_in'], s['turns'] - s['errors'])} per turn",
+        "",
     ]
     if before is not None:
         lines += [f"## Since {before.run_id}", "",
@@ -178,13 +195,16 @@ def markdown(run: Run, before: Run | None = None) -> str:
     lines += [f"| {model} | {n} |" for model, n in s["models"].most_common()]
 
     lines += ["", "## Questions", "",
-              "| Id | Result | Failed checks | Attempts | Seconds | Model |", "|---|---|---|---|---|---|"]
+              "| Id | Result | Failed checks | Attempts | Seconds | Tokens in | Model |",
+              "|---|---|---|---|---|---|---|"]
     for q in run.questions:
         result = "✅" if q.passed else "❌"
         attempts = " + ".join(str(t.attempts) for t in q.turns)
         seconds = " + ".join(f"{t.seconds:.1f}" for t in q.turns)
+        tokens = " + ".join(f"{t.tokens_in:,}" for t in q.turns)
         models = " + ".join(t.model_label for t in q.turns)
-        lines.append(f"| {q.id} | {result} | {', '.join(q.failed_checks) or ''} | {attempts} | {seconds} | {models} |")
+        lines.append(f"| {q.id} | {result} | {', '.join(q.failed_checks) or ''} | {attempts} | {seconds} "
+                     f"| {tokens} | {models} |")
 
     failed = [q for q in run.questions if not q.passed]
     if failed:

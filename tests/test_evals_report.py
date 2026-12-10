@@ -11,7 +11,9 @@ def _question(qid: str, passed: bool, attempts: int = 1, category: str = "near",
     return QuestionResult(id=qid, category=category,
                           turns=[TurnResult(ask="q", question="q", type="answer", checks=[check], model=model,
                                             rung="medium", primary=primary,
-                                            attempts=attempts, seconds=2.0, tool_calls=["find_cheapest_nearby()"],
+                                            attempts=attempts, seconds=2.0, model_calls=2,
+                                            tokens_in=7000, tokens_cached=3500, tokens_out=100,
+                                            tool_calls=["find_cheapest_nearby()"],
                                             rejections=list(rejections), provider_errors=list(provider_errors))])
 
 
@@ -30,6 +32,7 @@ def test_summary_separates_quality_from_availability():
     assert (s["rejected"], s["provider_failures"]) == (1, 1)      # one of each, not "2 retries"
     assert s["chain_fallbacks"] == 1                              # near-03: answered by nemotron, not qwen
     assert s["models"] == {"qwen": 2, "nemotron": 1}
+    assert (s["model_calls"], s["tokens_in"]) == (6, 21000)
 
 
 def test_compare_finds_regressions_and_fixes():
@@ -43,6 +46,7 @@ def test_markdown_puts_the_changes_first_and_details_failures():
     assert "- Regressions: near-01" in text and "- Fixed: near-02" in text
     assert "| near-01 | ❌ | T1:type |" in text
     assert "❌ type: got refusal" in text                      # the failure explained
+    assert "21,000 tokens in (50% from the prompt cache)" in text and "3,500 tokens in per call" in text
 
 
 def test_passed_questions_with_retries_are_detailed():
