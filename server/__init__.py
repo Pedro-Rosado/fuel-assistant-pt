@@ -1,0 +1,1 @@
+"""The public HTTP API of the assistant (ADR-007): server/main.py."""

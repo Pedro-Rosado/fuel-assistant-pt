@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import psycopg
 
 from agent import answer_cache, memory
 from agent.agent_tools import AgentContext
 from agent.answer import FALLBACK_MEMORY, FinalAnswer, memory_text, render
+from agent.answer.map import MapPoint, map_points
 from agent.assistant import AssistantReply, Trace, ask
 from agent.models import Rung
 from agent.tools.schemas import CheapestNearbyResult, Location
@@ -35,6 +36,7 @@ class ConversationReply:
     trace: Trace
     question: str                 # what was actually asked (a click becomes the full question)
     model_text: str | None = None # the validated text with tags (None = fallback); for evaluations
+    stations: list[MapPoint] = field(default_factory=list)   # the cited stations, for a map
 
 
 def match_choice(pending: memory.Pending | None, message: str) -> Location | None:
@@ -79,16 +81,20 @@ def _to_cache(conn: psycopg.Connection, key: str, reply: AssistantReply, ctx: Ag
 
 def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
              shared_location: tuple[float, float] | None = None, ladder: list[Rung] | None = None,
-             context: AgentContext | None = None, use_cache: bool = True) -> ConversationReply:
+             context: AgentContext | None = None, use_cache: bool = True,
+             allow_models: bool = True, callbacks: list | None = None) -> ConversationReply | None:
     """Answer one message of a conversation and remember it.
 
     Args:
         message:         what the user wrote or the button they clicked.
         conn:            database connection (autocommit).
-        conversation_id: chosen by the client ("tg:12345", a browser uuid).
+        conversation_id: chosen by the client (a UUID kept by the browser).
         shared_location: (lat, lon) shared by the user, if any.
         ladder, context: injected by tests.
         use_cache:       False in evaluations and tests: they measure the models, not the cache.
+        allow_models:    False when the user is over a usage limit (ADR-007): only a cached
+                         answer is given, and None is returned if there is none.
+        callbacks:       LangChain callbacks for the model calls (tracing, server/tracing.py).
     """
     state = memory.load(conn, conversation_id)
     ctx = context or AgentContext(conn=conn, shared_location=shared_location)
@@ -107,9 +113,12 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     key = answer_cache.cache_key(question, shared_location or ctx.shared_location) if first else ""
     reply = _from_cache(conn, key, ctx) if first else None
 
-    # 3. Otherwise the models answer, after the remembered turns.
+    # 3. Otherwise the models answer, after the remembered turns (if the user may use them).
+    if reply is None and not allow_models:
+        return None                                     # nothing remembered: the turn did not happen
     if reply is None:
-        reply = ask(question, conn, history=memory.history_messages(state), ladder=ladder, context=ctx)
+        reply = ask(question, conn, history=memory.history_messages(state), ladder=ladder, context=ctx,
+                    callbacks=callbacks)
         if first:
             _to_cache(conn, key, reply, ctx)
 
@@ -119,4 +128,4 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     memory.record(state, question, remembered, ctx.evidence, ctx.last_nearby)
     memory.save(conn, state)
     return ConversationReply(answer=reply.answer, trace=reply.trace, question=question,
-                             model_text=reply.model_text)
+                             model_text=reply.model_text, stations=map_points(reply.model_text, ctx.evidence))

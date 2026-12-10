@@ -43,7 +43,7 @@ class WorthFact:
 class Evidence:
     """Facts by key. Later tool results overwrite earlier ones for the same key."""
 
-    stations: dict[int, dict] = field(default_factory=dict)          # name, brand, address, ...
+    stations: dict[int, dict] = field(default_factory=dict)          # name, brand, address, lat, lon, ...
     prices: dict[tuple[int, int], PriceFact] = field(default_factory=dict)
     distances: dict[int, str] = field(default_factory=dict)          # rendered text, kind included
     detours: dict[int, tuple[float | None, int | None]] = field(default_factory=dict)
@@ -79,7 +79,7 @@ class Evidence:
         if isinstance(result, GeocodeResult):
             if result.status == "ambiguous":
                 self.ambiguous = [c.label for c in result.candidates]
-                self.pending_place = result    
+                self.pending_place = result                          # memory: the click is resolved by code
             elif result.status == "not_found":
                 self.missing_input = True
             elif result.status == "out_of_coverage":
@@ -94,17 +94,19 @@ class Evidence:
                 self.missing_input = True
             for s in ([result.station] if result.station else []) + result.candidates:
                 self._station(s.station_id, name=s.name, brand=s.brand, address=s.address,
-                              locality=s.locality, municipality=s.municipality)
+                              locality=s.locality, municipality=s.municipality, lat=s.lat, lon=s.lon)
 
         elif isinstance(result, LivePricesResult):
             for p in result.prices:
-                self._station(p.station_id, name=p.station_name, brand=p.brand, municipality=p.municipality)
+                self._station(p.station_id, name=p.station_name, brand=p.brand, municipality=p.municipality,
+                              lat=p.lat, lon=p.lon)
                 self._price(p.station_id, p.fuel_id, p.price_eur, None, p.dgeg_updated_at, result.source)
 
         elif isinstance(result, CheapestNearbyResult):
             self.used_osm |= result.location.source == "nominatim"
             for s in result.results + ([result.nearest] if result.nearest else []):
-                self._station(s.station_id, name=s.station_name, brand=s.brand, municipality=s.municipality)
+                self._station(s.station_id, name=s.station_name, brand=s.brand, municipality=s.municipality,
+                              lat=s.lat, lon=s.lon)
                 self._price(s.station_id, s.fuel_id, s.price_eur, result.unit, s.dgeg_updated_at, result.source)
                 kind = "em linha reta" if s.distance_kind == "straight_line" else "por estrada"
                 self.distances[s.station_id] = f"{_num(s.distance_km, 1)} km {kind}"
@@ -114,7 +116,8 @@ class Evidence:
             if result.status == "unavailable":
                 self.unavailable.append(result.message or "route unavailable")
             for s in result.results:
-                self._station(s.station_id, name=s.station_name, brand=s.brand, municipality=s.municipality)
+                self._station(s.station_id, name=s.station_name, brand=s.brand, municipality=s.municipality,
+                              lat=s.lat, lon=s.lon)
                 self._price(s.station_id, s.fuel_id, s.price_eur, result.unit, s.dgeg_updated_at,
                             result.source or "dgeg_live")
                 self.distances[s.station_id] = f"ao km {_num(s.km_from_start, 1)} do percurso"
@@ -126,7 +129,8 @@ class Evidence:
             if result.status == "unavailable":
                 self.unavailable.append(result.message or "road distances unavailable")
             for o in result.options:
-                self._station(o.station.station_id, name=o.station.station_name, brand=o.station.brand)
+                self._station(o.station.station_id, name=o.station.station_name, brand=o.station.brand,
+                              lat=o.station.lat, lon=o.station.lon)
                 self.worth[o.station.station_id] = WorthFact(
                     option=o, litres=result.litres, consumption=result.consumption_l_100km,
                     litres_assumed=result.litres_assumed, consumption_assumed=result.consumption_assumed,
@@ -135,7 +139,7 @@ class Evidence:
 
         elif isinstance(result, StationDetails):
             self._station(result.station_id, name=result.name, brand=result.brand, address=result.address,
-                          locality=result.locality, municipality=result.municipality)
+                          locality=result.locality, municipality=result.municipality, lat=result.lat, lon=result.lon)
             for p in result.prices:
                 self._price(result.station_id, p.fuel_id, p.price_eur, p.unit, p.dgeg_updated_at, p.source)
             self.hours[result.station_id] = (result.hours_today, result.open_now)

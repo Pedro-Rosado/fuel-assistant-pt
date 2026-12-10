@@ -13,9 +13,6 @@ Two failure types, two remedies:
   * availability (429, 5xx, timeout): ModelFallbackMiddleware, inside the rung;
     if every provider of a rung fails, the exception sends us to the next rung.
   * quality (validator rejects): retry once with the errors, then the next rung.
-
-Single-turn on purpose: memory lives in agent/conversation.py, so evaluations can
-call `ask` one question at a time.
 """
 
 from __future__ import annotations
@@ -117,7 +114,7 @@ def _build_agent(rung: Rung):
 
 def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float, float] | None = None,
         history: list[BaseMessage] | None = None, ladder: list[Rung] | None = None,
-        context: AgentContext | None = None) -> AssistantReply:
+        context: AgentContext | None = None, callbacks: list | None = None) -> AssistantReply:
     """Answer one user question. Always returns a validated or deterministic answer.
 
     Args:
@@ -127,6 +124,8 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
         history:         previous messages of this conversation (for follow-ups).
         ladder:          model ladder; loaded from models.yaml when omitted (tests inject fakes).
         context:         pre-built AgentContext (tests inject fake clients).
+        callbacks:       LangChain callbacks, e.g. the Langfuse handler (server/tracing.py);
+                         only the public API passes them, so evaluations are never traced.
     """
     started = time.monotonic()
     trace = Trace()
@@ -142,7 +141,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
             trace.attempts += 1
             try:
                 result = agent.invoke({"messages": messages}, context=ctx,
-                                      config={"recursion_limit": RECURSION_LIMIT})
+                                      config={"recursion_limit": RECURSION_LIMIT, "callbacks": callbacks or []})
             except Exception as exc:  # noqa: BLE001 - every provider of the rung failed, or a loop
                 trace.errors.append(f"{rung.name}#{attempt}: {describe(exc)}")
                 log.warning("Rung %s attempt %s failed: %s", rung.name, attempt, describe(exc))

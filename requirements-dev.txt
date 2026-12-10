@@ -1,0 +1,9 @@
+# Everything else: ingestion (GitHub Actions), tests, evaluations, local tools.
+-r requirements.txt
+polars>=1.0                  # ingestion
+pyarrow>=16                  # ingestion: raw layer (parquet)
+huggingface_hub>=0.24        # ingestion: raw layer upload
+langchain-ollama>=1.2        # MODEL_PROFILE=local
+tiktoken>=0.7                # python -m agent.token_budget
+uvicorn>=0.30                # uvicorn server.main:app --reload
+pytest>=8.0
