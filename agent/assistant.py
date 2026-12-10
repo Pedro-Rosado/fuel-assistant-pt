@@ -50,6 +50,7 @@ class Trace:
 
     rung: str | None = None              # rung that produced the shown answer (None = fallback)
     model: str | None = None             # model that wrote it, as the provider reports it
+    primary: str | None = None           # first model of that rung: if `model` differs, the chain fell back
     attempts: int = 0                    # total agent runs
     tool_calls: list[str] = field(default_factory=list)                 # readable: "find_cheapest_nearby(place='Braga')"
     calls: list[dict] = field(default_factory=list)                      # structured: {"name": ..., "args": {...}}
@@ -140,6 +141,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
             if not errors:
                 trace.rung = rung.name
                 trace.model = _model_name(result["messages"])
+                trace.primary = rung.specs[0].model
                 trace.seconds = round(time.monotonic() - started, 2)
                 return AssistantReply(render(text, ctx.evidence), trace, model_text=text)
 

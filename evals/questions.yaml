@@ -159,7 +159,7 @@ questions:
         expect:
           type: answer
           tools: [get_station_info]
-          args: {get_station_info: {name: petroprix}}
+          args: {get_station_info: {name: "matosinhos 2"}}  # what identifies it; brand typos are absorbed
           tags: [price]
 
   - id: station-05

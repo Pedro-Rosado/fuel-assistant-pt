@@ -49,8 +49,9 @@ def run_question(question: Question, conn: psycopg.Connection, ladder, run_id: s
         result.turns.append(TurnResult(
             ask=turn.ask, question=reply.question, type=reply.answer.type, text=reply.answer.text,
             checks=check_turn(turn.expect, reply.answer, trace, reply.model_text),
-            rung=trace.rung, model=trace.model, attempts=trace.attempts, seconds=trace.seconds,
-            tool_calls=trace.tool_calls, rejections=trace.rejections, provider_errors=trace.errors))
+            rung=trace.rung, model=trace.model, primary=trace.primary, attempts=trace.attempts,
+            seconds=trace.seconds, tool_calls=trace.tool_calls, rejections=trace.rejections,
+            provider_errors=trace.errors))
     return result
 
 

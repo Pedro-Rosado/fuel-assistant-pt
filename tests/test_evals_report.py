@@ -6,11 +6,11 @@ from evals.report import (QuestionResult, Run, TurnResult, compare, markdown, pr
 
 
 def _question(qid: str, passed: bool, attempts: int = 1, category: str = "near", model: str = "qwen",
-              rejections=(), provider_errors=()) -> QuestionResult:
+              rejections=(), provider_errors=(), primary: str = "qwen") -> QuestionResult:
     check = Check(name="type", passed=passed, detail="" if passed else "got refusal")
     return QuestionResult(id=qid, category=category,
                           turns=[TurnResult(ask="q", question="q", type="answer", checks=[check], model=model,
-                                            rung="medium",
+                                            rung="medium", primary=primary,
                                             attempts=attempts, seconds=2.0, tool_calls=["find_cheapest_nearby()"],
                                             rejections=list(rejections), provider_errors=list(provider_errors))])
 
@@ -28,6 +28,7 @@ def test_summary_separates_quality_from_availability():
     s = summary(NOW)
     assert (s["questions"], s["passed"], s["first_try"], s["mean_s"]) == (3, 2, 1, 2.0)
     assert (s["rejected"], s["provider_failures"]) == (1, 1)      # one of each, not "2 retries"
+    assert s["chain_fallbacks"] == 1                              # near-03: answered by nemotron, not qwen
     assert s["models"] == {"qwen": 2, "nemotron": 1}
 
 

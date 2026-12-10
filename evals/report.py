@@ -27,6 +27,7 @@ class TurnResult(BaseModel):
     checks: list[Check] = Field(default_factory=list)
     rung: str | None = None
     model: str | None = None              # the model that wrote the answer (None = fallback)
+    primary: str | None = None            # the rung's first model; a different `model` = chain fallback
     attempts: int = 0
     seconds: float = 0.0
     tool_calls: list[str] = Field(default_factory=list)
@@ -44,6 +45,12 @@ class TurnResult(BaseModel):
         if self.rung is None:
             return "fallback"
         return self.model or f"{self.rung} (model not reported)"
+
+    @property
+    def chain_fallback(self) -> bool:
+        """Answered, but not by the rung's first model: that provider failed (quota, timeout) and
+        the chain moved on silently. No retry is counted, but it costs time."""
+        return bool(self.model and self.primary and self.model != self.primary)
 
     @property
     def retried(self) -> bool:
@@ -116,7 +123,8 @@ def summary(run: Run) -> dict:
         "turns": len(turns),
         "first_try": sum(t.attempts == 1 for t in answered),
         "rejected": sum(bool(t.rejections) for t in answered),             # quality
-        "provider_failures": sum(bool(t.provider_errors) for t in answered),  # availability
+        "provider_failures": sum(bool(t.provider_errors) for t in answered),  # availability: rung down
+        "chain_fallbacks": sum(t.chain_fallback for t in answered),          # availability: first model down
         "fallback": sum(any(c.name == "no_fallback" and not c.passed for c in t.checks) for t in answered),
         "errors": sum(t.error is not None for t in turns),
         "models": Counter(t.model_label for t in answered),
@@ -146,9 +154,11 @@ def markdown(run: Run, before: Run | None = None) -> str:
         f"first try {_pct(s['first_try'], s['turns'] - s['errors'])} of turns · "
         f"time per turn {s['mean_s']}s mean, {s['max_s']}s max",
         "",
-        "| Quality: rejected by the validator | Availability: rung failures | Fallback answers | Crashes |",
-        "|---|---|---|---|",
-        f"| {s['rejected']} turns | {s['provider_failures']} turns | {s['fallback']} | {s['errors']} |",
+        "| Quality: rejected by the validator | Availability: first model down | Availability: rung down "
+        "| Fallback answers | Crashes |",
+        "|---|---|---|---|---|",
+        f"| {s['rejected']} turns | {s['chain_fallbacks']} turns | {s['provider_failures']} turns "
+        f"| {s['fallback']} | {s['errors']} |",
         "",
     ]
     if before is not None:

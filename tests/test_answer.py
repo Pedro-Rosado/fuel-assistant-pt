@@ -10,7 +10,6 @@ from agent.answer import Evidence, fallback, memory_text, render, validate
 from agent.tools.schemas import (CheapestNearbyResult, GeocodeResult, Location, RankedStation,
                                  StationDetails, FuelPrice, WorthItOption, WorthItResult)
 
-
 UPDATED = datetime(2026, 12, 7, 23, 5, tzinfo=timezone.utc)      # 23:05 in Lisbon (winter)
 HERE = Location(label="NorteShopping", lat=41.18, lon=-8.65, source="nominatim")
 
@@ -164,7 +163,7 @@ def test_render_hours_and_services():
     assert validate(text, ev) == []
     final = render(text, ev)
     assert "07:00-23:00 (aberto agora)" in final.text
-    assert "serviços registados na DGEG: WC, Cafetaria" in final.text
+    assert "Tem WC, Cafetaria." in final.text                     # only the list: no "serviços serviços"
     assert any("recolha diária" in s for s in final.sources)      # snapshot price is flagged
 
     # Hours only: the price note would be noise (no price is shown)
@@ -188,6 +187,7 @@ def test_fallback_asks_when_nothing_is_known():
     ev.add(GeocodeResult(status="not_found", query=None))
     final = fallback(ev)
     assert final.type == "clarification"
+
 
 # -----------------------------------------------------------------------------
 # Conversation memory (ADR-003)

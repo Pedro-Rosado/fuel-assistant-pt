@@ -257,7 +257,8 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
     return {
         "status": "ok", "station_id": card.station_id, "name": card.name, "open_now": card.open_now,
         "fuels": [{"fuel_id": p.fuel_id, "fuel": p.fuel_name, "price_eur": str(p.price_eur)} for p in card.prices],
-        "has_hours": card.hours_today is not None, "services": card.services,
+        "has_hours": card.hours_today is not None, "has_address": bool(card.address),
+        "services": card.services,
     }
 
 

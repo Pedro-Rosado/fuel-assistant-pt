@@ -86,7 +86,8 @@ def _hours(today: str | None, open_now: bool | None) -> str:
 
 
 def _services(items: list[str]) -> str:
-    return ("serviços registados na DGEG: " + ", ".join(items)) if items else "sem serviços registados na DGEG"
+    """Only the list, no lead-in: the model writes "Tem {services:ID}" or "Serviços: {services:ID}"."""
+    return ", ".join(items) if items else "nenhum serviço registado na DGEG"
 
 
 def _address(ev: Evidence, sid: int) -> str:

@@ -181,6 +181,7 @@ def test_station_info_card(ctx):
     reply = run_station_info(ctx, "bp circunvalação", None, None)
     assert reply["status"] == "ok"
     assert reply["station_id"] in ctx.evidence.hours          # {hours:ID} becomes valid
+    assert reply["has_address"] is True                        # station-03: the model must know it can use {address}
 
 
 @needs_db

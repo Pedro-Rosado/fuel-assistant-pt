@@ -20,8 +20,8 @@ profiles:
     - rung: medium
       chain:
         - {provider: groq,       model: "qwen/qwen3.8-27b"}               # Groq "preview": may disappear
-        - {provider: openrouter, model: "google/gemma-4-31b-it:free"}     # open, similar size
-        - {provider: openrouter, model: "nvidia/nemotron-3.5-lightning:free"}  # small and fast; another upstream
+        - {provider: openrouter, model: "nvidia/nemotron-3.5-lightning:free"}  # small and fast; reliable today
+        - {provider: openrouter, model: "google/gemma-4-31b-it:free"}     # open, similar size; often 429 (congested)
         - {provider: groq,       model: "openai/gpt-oss-20b"}             # own per-model quota on Groq; last resort
     - rung: large
       chain:
@@ -38,5 +38,5 @@ profiles:
 # Settings shared by every model
 defaults:
   temperature: 0.1      # low: we want the same tool calls for the same question
-  timeout_s: 30         # a provider slower than this counts as failed -> next in chain
+  timeout_s: 10         # a provider slower than this counts as failed -> next in chain
   max_retries: 0        # no silent retries inside a provider: the chain handles failures
