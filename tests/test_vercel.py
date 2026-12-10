@@ -35,3 +35,12 @@ def test_tests_and_evaluations_are_left_out_but_not_what_the_api_imports():
 
 def test_the_python_version_is_pinned():
     assert (ROOT / ".python-version").read_text().strip() in {"3.12", "3.13", "3.14"}   # Vercel's versions
+
+
+
+def test_the_page_calls_the_deployed_api_and_only_localhost_otherwise():
+    """web/index.html (GitHub Pages) must call the production API; the ?api= override
+    is for local development only, so a crafted link cannot redirect what users type."""
+    page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+    assert 'const DEFAULT_API = "https://fuel-assistant-pt.vercel.app";' in page
+    assert r"/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/" in page

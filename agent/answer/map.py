@@ -2,7 +2,8 @@
 
 Only the stations the answer CITES (any tag with their id) are drawn, in the order
 they are cited: the map shows what the text talks about, not every station a tool
-returned. Coordinates and prices come from the Evidence, like everything the user sees.
+returned. Coordinates and prices come from the Evidence, like everything the user sees,
+and only for the fuels the text cites.
 """
 
 from __future__ import annotations
@@ -35,24 +36,26 @@ def _cited(text: str) -> list[int]:
 
 
 def map_points(model_text: str | None, ev: Evidence) -> list[MapPoint]:
-    """The cited stations with coordinates. For the deterministic fallback (no model
-    text) every station of the Evidence is shown, as the fallback lists them all."""
+    """The cited stations with coordinates and a price for the map.
+
+    The price of a point is the one the text cites for that station or, when the text
+    cites one price for several stations ("quatro postos ao mesmo preço"), that
+    station's own price for the same fuel, from the Evidence. For the deterministic
+    fallback (no model text) every station of the Evidence is shown."""
     ids = _cited(model_text) if model_text else list(ev.stations)
-    cited_prices = {}                                     # station id -> (price, unit) the text cites
+    fuels: list[int] = []                                 # fuels the text talks about, in order
     for kind, raw in TAG.findall(model_text or ""):
         parts = raw.split(":")
-        if kind == "price" and len(parts) == 2 and all(p.isdigit() for p in parts):
-            fact = ev.prices.get((int(parts[0]), int(parts[1])))
-            if fact is not None:
-                cited_prices.setdefault(int(parts[0]), fact)
+        if kind == "price" and len(parts) == 2 and all(p.isdigit() for p in parts) and int(parts[1]) not in fuels:
+            fuels.append(int(parts[1]))
 
     points = []
     for sid in ids:
         station = ev.stations.get(sid, {})
         if station.get("lat") is None or station.get("lon") is None:
             continue                                      # nothing to draw
-        fact = cited_prices.get(sid)
-        points.append(MapPoint(station_id=sid, name=(station.get("name") or f"posto {sid}").strip(),
+        fact = next((ev.prices[(sid, f)] for f in fuels if (sid, f) in ev.prices), None)
+        points.append(MapPoint(station_id=sid, name=station.get("name") or f"posto {sid}",
                                lat=station["lat"], lon=station["lon"],
                                price_eur=str(fact.price_eur) if fact else None,
                                unit=fact.unit if fact else None))

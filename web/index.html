@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combustível mais barato · Assistente de preços</title>
+<meta name="description" content="Pergunta onde está o combustível mais barato em Portugal continental. Preços da DGEG, respostas verificadas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  /* ---------------------------------------------------------------------------
+     Design: Portuguese road signage. Motorway-sign blue for actions, asphalt for
+     text, lane-marking yellow only for prices. The one memorable element is the
+     price panel, styled after the price totem at the entrance of a station.
+     --------------------------------------------------------------------------- */
+  :root {
+    --sign-blue: #0B4DA2;
+    --sign-blue-dark: #083A7A;
+    --asphalt: #22272E;
+    --lane-yellow: #F5C400;
+    --surface: #F4F6F8;
+    --white: #FFFFFF;
+    --muted: #5B6672;
+    --line: #DCE1E6;
+    --danger: #B42318;
+    --radius: 10px;
+    --font: "Barlow", system-ui, sans-serif;
+    --font-num: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font); font-size: 16px; line-height: 1.5;
+    color: var(--asphalt); background: var(--surface);
+    display: grid; grid-template-columns: minmax(340px, 460px) 1fr; grid-template-rows: 100%;
+  }
+
+  /* ---------- Chat column ---------- */
+  .chat { display: flex; flex-direction: column; min-height: 0; background: var(--white);
+          border-right: 1px solid var(--line); }
+  header { padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 1.375rem; line-height: 1.2; font-weight: 600; }
+  .sub { margin: 4px 0 0; color: var(--muted); font-size: 0.9375rem; }
+  .status { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+            font-size: 0.8125rem; color: var(--muted); }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .status[data-state="ready"]::before { background: #2E8540; }
+  .status[data-state="waking"]::before { background: var(--lane-yellow); }
+  .status[data-state="down"]::before { background: var(--danger); }
+
+  .messages { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .msg { max-width: 92%; padding: 10px 14px; border-radius: var(--radius); overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; background: var(--sign-blue); color: var(--white); }
+  .msg.bot { align-self: flex-start; background: var(--surface); }
+  .msg.bot em { color: var(--muted); font-style: normal; font-size: 0.875rem; }   /* the sources line */
+  .msg.error { align-self: flex-start; background: #FDECEA; color: var(--danger); }
+  .msg.pending { color: var(--muted); }
+
+  .intro p { margin: 0 0 10px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip, .option {
+    font: inherit; font-size: 0.9375rem; cursor: pointer; border-radius: 999px;
+    padding: 6px 12px; border: 1px solid var(--sign-blue); color: var(--sign-blue); background: var(--white);
+  }
+  .chip:hover, .option:hover { background: #EAF1FB; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  /* Stations of an answer: ranked, numbered like the markers on the map */
+  .stations { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  .stations li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px;
+                 padding: 6px 8px; background: var(--white); border-radius: 8px; cursor: pointer; }
+  .stations li:hover { outline: 1px solid var(--line); }
+  .rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+          background: var(--sign-blue); color: var(--white); font-size: 0.8125rem; font-weight: 600; }
+  .stations .name { font-size: 0.9375rem; line-height: 1.25; }
+
+  /* The signature: a price totem panel */
+  .price { font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap;
+           background: var(--asphalt); color: var(--lane-yellow); border-radius: 6px;
+           padding: 2px 8px; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.02em; }
+  .price small { font-size: 0.75rem; color: #E8E3C8; margin-left: 2px; font-weight: 500; }
+
+  /* ---------- Composer ---------- */
+  form { border-top: 1px solid var(--line); padding: 12px 16px 16px; display: grid; gap: 8px; }
+  .row { display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; font: inherit; padding: 10px 12px; border-radius: var(--radius);
+             border: 1px solid var(--line); min-height: 44px; max-height: 140px; color: var(--asphalt); }
+  textarea:focus { border-color: var(--sign-blue); }
+  button.send { font: inherit; font-weight: 600; border: 0; border-radius: var(--radius); padding: 10px 16px;
+                background: var(--sign-blue); color: var(--white); cursor: pointer; height: 44px; }
+  button.send:hover { background: var(--sign-blue-dark); }
+  button:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
+  .tools { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.875rem; }
+  .link { font: inherit; background: none; border: 0; padding: 2px 0; color: var(--sign-blue); cursor: pointer;
+          text-decoration: underline; text-underline-offset: 2px; }
+  .link[aria-pressed="true"] { color: #2E8540; }
+
+  :focus-visible { outline: 3px solid var(--lane-yellow); outline-offset: 2px; }
+
+  /* ---------- Map column ---------- */
+  .map-wrap { position: relative; min-height: 0; }
+  #map { position: absolute; inset: 0; }
+  .marker { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+            background: var(--sign-blue); color: var(--white); font: 600 0.875rem var(--font);
+            border: 2px solid var(--white); box-shadow: 0 1px 3px rgba(34, 39, 46, 0.35); }
+  .marker.you { background: var(--asphalt); }
+  .leaflet-popup-content { font-family: var(--font); margin: 10px 12px; }
+  .popup-name { font-weight: 600; margin-bottom: 4px; }
+
+  footer { padding: 10px 24px 14px; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--line); }
+  footer a { color: inherit; }
+
+  /* ---------- Mobile: map on top, chat below ---------- */
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 36vh 1fr; }
+    .map-wrap { grid-row: 1; }
+    .chat { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
+    header { padding: 12px 16px 8px; }
+    h1 { font-size: 1.125rem; }
+    .sub { display: none; }                         /* the intro message says it */
+    .messages { padding: 14px 16px; }
+    footer { padding: 6px 16px 10px; font-size: 0.6875rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<main class="chat" aria-label="Conversa">
+  <header>
+    <h1>Onde está o combustível mais barato?</h1>
+    <p class="sub">Preços da DGEG em Portugal continental, num assistente que só responde com dados verificados.</p>
+    <span class="status" id="status" data-state="waking" role="status">A acordar o assistente…</span>
+  </header>
+
+  <section class="messages" id="messages" aria-live="polite">
+    <div class="msg bot intro">
+      <p>Pergunta pelo posto mais barato perto de um sítio, num percurso, ou se compensa ir mais longe.</p>
+      <div class="examples">
+        <button class="chip" type="button">Gasóleo mais barato perto de mim</button>
+        <button class="chip" type="button">Gasolina 95 de Coimbra para Lisboa</button>
+        <button class="chip" type="button">Gasóleo barato em Matosinhos</button>
+        <button class="chip" type="button">A BP da Circunvalação está aberta?</button>
+      </div>
+    </div>
+  </section>
+
+  <form id="composer" autocomplete="off">
+    <div class="row">
+      <textarea id="input" aria-label="Pergunta" rows="1" maxlength="500" placeholder="Ex.: gasóleo mais barato perto do NorteShopping"></textarea>
+      <button class="send" type="submit" id="send">Perguntar</button>
+    </div>
+    <div class="tools">
+      <button class="link" type="button" id="locate" aria-pressed="false">Usar a minha localização</button>
+      <button class="link" type="button" id="reset">Nova conversa</button>
+    </div>
+  </form>
+
+  <footer>
+    Dados: <a href="https://precoscombustiveis.dgeg.gov.pt/" target="_blank" rel="noopener">DGEG</a>,
+    © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>,
+    openrouteservice. Não guardamos o teu IP; a localização só serve a pesquisa.
+    <a href="https://github.com/Pedro-Rosado/fuel-assistant-pt" target="_blank" rel="noopener">Código no GitHub</a>.
+  </footer>
+</main>
+
+<div class="map-wrap" aria-label="Mapa dos postos"><div id="map"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+
+// -----------------------------------------------------------------------------
+// Settings. The API can be pointed at a local server for development only:
+// index.html?api=http://localhost:8000 (any other host is ignored, so a link
+// cannot send what the user types to a foreign server).
+// -----------------------------------------------------------------------------
+const DEFAULT_API = "https://fuel-assistant-pt.vercel.app";
+const API = (() => {
+  const asked = new URLSearchParams(location.search).get("api") || "";
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(asked) ? asked : DEFAULT_API;
+})();
+const TIMEOUT_MS = 70000;             // the API answers within 60 s (vercel.json), plus a cold start
+const UNITS = { litre: "€/l", kg: "€/kg", m3: "€/m³" };
+
+const $ = (id) => document.getElementById(id);
+const messages = $("messages"), input = $("input"), send = $("send"), statusEl = $("status");
+
+// -----------------------------------------------------------------------------
+// Browser storage: a convenience only (it can be missing or blocked)
+// -----------------------------------------------------------------------------
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } },
+};
+const newId = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Date.now().toString(36) + Math.random().toString(36).slice(2));
+let conversationId = store.get("conversation_id") || newId();
+store.set("conversation_id", conversationId);
+let sharedLocation = null;            // {lat, lon} once the user shares it
+
+// -----------------------------------------------------------------------------
+// Text: the API sends a small Markdown (bold, italics, line breaks). Escape first,
+// then format, so nothing in an answer can become HTML.
+// -----------------------------------------------------------------------------
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function markdown(text) {
+  return escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\s)_(.+?)_(?=\s|$|[.,;:])/g, "$1<em>$2</em>")
+    .replace(/\n/g, "<br>");
+}
+function priceHtml(point) {
+  if (!point.price_eur) return "";
+  const value = Number(point.price_eur).toFixed(3).replace(".", ",");
+  return `<span class="price">${value}<small>${UNITS[point.unit] || "€"}</small></span>`;
+}
+
+// -----------------------------------------------------------------------------
+// Map
+// -----------------------------------------------------------------------------
+const map = L.map("map", { zoomControl: true }).setView([39.6, -8.0], 7);   // mainland Portugal
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+const stationLayer = L.layerGroup().addTo(map);
+let youMarker = null;
+const markers = new Map();            // station_id -> marker
+
+function showStations(points) {
+  stationLayer.clearLayers();
+  markers.clear();
+  if (!points.length) return;
+  points.forEach((p, i) => {
+    const icon = L.divIcon({ className: "", html: `<div class="marker">${i + 1}</div>`, iconSize: [28, 28] });
+    const marker = L.marker([p.lat, p.lon], { icon, title: p.name, zIndexOffset: (points.length - i) * 100 })   // #1 on top
+      .bindPopup(`<div class="popup-name">${escapeHtml(p.name)}</div>${priceHtml(p)}`);
+    marker.addTo(stationLayer);
+    markers.set(p.station_id, marker);
+  });
+  const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lon]));
+  if (sharedLocation) bounds.extend([sharedLocation.lat, sharedLocation.lon]);
+  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+}
+
+// -----------------------------------------------------------------------------
+// Messages
+// -----------------------------------------------------------------------------
+function add(kind, html) {
+  const div = document.createElement("div");
+  div.className = `msg ${kind}`;
+  div.innerHTML = html;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+  return div;
+}
+
+function showAnswer(reply) {
+  const div = add("bot", markdown(reply.text));
+  if (reply.options.length) {                       // clarification: one button per option
+    const row = document.createElement("div");
+    row.className = "options";
+    reply.options.forEach((label) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "option"; b.textContent = label;
+      b.addEventListener("click", () => ask(label));
+      row.appendChild(b);
+    });
+    div.appendChild(row);
+  }
+  if (reply.stations.length) {                      // the cited stations, numbered like the map
+    const list = document.createElement("ol");
+    list.className = "stations";
+    reply.stations.forEach((p, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="rank">${i + 1}</span><span class="name">${escapeHtml(p.name)}</span>${priceHtml(p)}`;
+      li.addEventListener("click", () => { map.setView([p.lat, p.lon], 15); markers.get(p.station_id)?.openPopup(); });
+      list.appendChild(li);
+    });
+    div.appendChild(list);
+    showStations(reply.stations);                   // a clarification keeps the last map
+  }
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function busy(on) {
+  input.disabled = on; send.disabled = on;
+  document.querySelectorAll(".chip, .option").forEach((b) => (b.disabled = on));
+}
+
+async function ask(text) {
+  const message = text.trim();
+  if (!message) return;
+  add("user", escapeHtml(message));
+  input.value = ""; autosize();
+  busy(true);
+  const pending = add("bot pending", "A procurar preços…");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const body = { message, conversation_id: conversationId };
+    if (sharedLocation) body.location = sharedLocation;
+    const res = await fetch(`${API}/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: controller.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    pending.remove();
+    if (res.ok) { showAnswer(data); setStatus("ready"); }
+    else if (res.status === 429) add("error", escapeHtml(data.message || "Limite de perguntas atingido. Volta amanhã!"));
+    else if (res.status === 422) add("error", "Não consegui ler a pergunta. Escreve-a de outra forma (até 500 caracteres).");
+    else add("error", escapeHtml(data.detail || "Ocorreu um erro inesperado. Tenta outra vez daqui a pouco."));
+  } catch (err) {
+    pending.remove();
+    add("error", err.name === "AbortError"
+      ? "O assistente demorou demasiado a responder. Tenta outra vez."
+      : "Não consegui contactar o assistente. Verifica a ligação e tenta outra vez.");
+  } finally {
+    clearTimeout(timer);
+    busy(false);
+    input.focus();
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Controls
+// -----------------------------------------------------------------------------
+function autosize() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 140)}px`; }
+input.addEventListener("input", autosize);
+input.addEventListener("keydown", (e) => {          // Enter sends; Shift+Enter is a new line
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); }
+});
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
+
+$("locate").addEventListener("click", () => {
+  const button = $("locate");
+  if (sharedLocation) {                             // second click: stop sharing
+    sharedLocation = null;
+    if (youMarker) { map.removeLayer(youMarker); youMarker = null; }
+    button.textContent = "Usar a minha localização"; button.setAttribute("aria-pressed", "false");
+    return;
+  }
+  if (!navigator.geolocation) { add("error", "O teu browser não partilha a localização."); return; }
+  button.textContent = "A obter a localização…";
+  navigator.geolocation.getCurrentPosition((pos) => {
+    sharedLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    const icon = L.divIcon({ className: "", html: '<div class="marker you">Tu</div>', iconSize: [28, 28] });
+    youMarker = L.marker([sharedLocation.lat, sharedLocation.lon], { icon, title: "A tua localização" }).addTo(map);
+    map.setView([sharedLocation.lat, sharedLocation.lon], 13);
+    button.textContent = "Localização partilhada (clica para parar)"; button.setAttribute("aria-pressed", "true");
+  }, () => {
+    button.textContent = "Usar a minha localização";
+    add("error", "Não consegui obter a localização. Podes escrever o sítio, por exemplo «perto de Matosinhos».");
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+});
+
+$("reset").addEventListener("click", () => {
+  conversationId = newId(); store.set("conversation_id", conversationId);
+  messages.querySelectorAll(".msg:not(.intro)").forEach((m) => m.remove());
+  stationLayer.clearLayers();
+  input.focus();
+});
+
+// -----------------------------------------------------------------------------
+// Wake the API as soon as the page opens: serverless functions sleep when idle
+// -----------------------------------------------------------------------------
+function setStatus(state) {
+  statusEl.dataset.state = state;
+  statusEl.textContent = { waking: "A acordar o assistente…", ready: "Assistente pronto",
+                           down: "Assistente indisponível de momento" }[state];
+}
+fetch(`${API}/health`).then((r) => setStatus(r.ok ? "ready" : "down")).catch(() => setStatus("down"));
+</script>
+</body>
+</html>

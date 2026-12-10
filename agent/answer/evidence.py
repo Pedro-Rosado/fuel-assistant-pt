@@ -63,6 +63,8 @@ class Evidence:
 
     # ------------------------------------------------------------------
     def _station(self, station_id: int, **attrs) -> None:
+        if isinstance(attrs.get("name"), str):              # DGEG names come with double spaces
+            attrs["name"] = " ".join(attrs["name"].split())   # "PLENERGY -  MATOSINHOS I"
         current = self.stations.setdefault(station_id, {})
         current.update({k: v for k, v in attrs.items() if v is not None})
 
