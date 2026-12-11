@@ -169,4 +169,4 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
 
     # Nothing valid from any model: build the answer from the tool results alone.
     trace.seconds = round(time.monotonic() - started, 2)
-    return AssistantReply(fallback(ctx.evidence), trace)
+    return AssistantReply(fallback(ctx.evidence, ctx.question), trace)

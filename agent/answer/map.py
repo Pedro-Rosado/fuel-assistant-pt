@@ -75,6 +75,8 @@ def map_points(model_text: str | None, ev: Evidence) -> list[MapPoint]:
         if station.get("lat") is None or station.get("lon") is None:
             continue                                      # nothing to draw
         fact = next((ev.prices[(sid, f)] for f in fuels if (sid, f) in ev.prices), None)
+        if fact is None and not model_text:               # fallback: no text to follow, the station's own price
+            fact = next((p for (s, _), p in ev.prices.items() if s == sid), None)
         points.append(MapPoint(station_id=sid, name=station_name(ev, sid),   # with the brand, as in the text
                                lat=station["lat"], lon=station["lon"],
                                price_eur=str(fact.price_eur) if fact else None,
