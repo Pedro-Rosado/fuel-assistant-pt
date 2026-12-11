@@ -46,3 +46,12 @@ def test_prompt_is_a_constant():
     assert isinstance(prompts.SYSTEM_PROMPT, str)
     assert not hasattr(prompts, "system_prompt")              # no function that could add the time
     assert not re.search(r"\b20\d\d-\d\d-\d\d\b", SYSTEM_PROMPT)
+
+
+def test_examples_follow_the_presentation_rules():
+    """Rule 7 (agent/answer/style.py): no tables, and {worth} written as a sentence of its own."""
+    from agent.answer.style import _worth_alone
+    for example in EXAMPLES:
+        body = example.split("\n", 1)[1]
+        assert "|" not in TAG.sub(" ", body), f"example uses '|': {example!r}"
+        assert not _worth_alone(body), f"example puts {{worth}} inside a sentence: {example!r}"

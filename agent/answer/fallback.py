@@ -27,8 +27,7 @@ def _template(ev: Evidence) -> str:
     # The last result that holds stations decides the template.
     for result in reversed(ev.results):
         if isinstance(result, WorthItResult) and result.options:
-            rows = [f"{{station:{o.station.station_id}}}: {{worth:{o.station.station_id}}}"
-                    for o in result.options]
+            rows = [f"{{worth:{o.station.station_id}}}." for o in result.options]   # the tag names the station
             ref = result.reference.station_id
             return "TYPE: answer\n" + _lines(
                 f"Em comparação com o posto mais próximo, {{station:{ref}}}:", rows)

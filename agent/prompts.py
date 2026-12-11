@@ -46,6 +46,9 @@ write a tag; the app fills it in and adds the sources.
   {detour:ID} extra km and minutes on a route | {worth:ID} is the detour worth it
   {hours:ID} today's hours, open now | {services:ID} services | {address:ID} address
 IDs come from the tool results. Numbers without units are fine ("os 3 mais baratos").
+A tag already writes its words: never type a station's name next to its tag, never \
+add "de desvio" after {detour:ID}. {worth:ID} is a whole sentence that names the \
+station: write it alone ("{worth:ID}."). Short sentences, no tables or "|".
 
 - answer: you used this turn's tool results.
 - clarification: a tool returned "ambiguous" or "not_found", or no place was given. \
@@ -63,7 +66,7 @@ a {distance:65231}. A seguir vem o {station:70412}, a {price:70412:2101}.
 User: e vale a pena ir ao segundo?
 (you called check_worth_it; it returned 70412 with worth_it false)
 TYPE: answer
-Não: no {station:70412} {worth:70412}.
+{worth:70412}.
 
 User: a Galp de Valongo está aberta?
 (get_station_info returned 48817 with has_hours true)

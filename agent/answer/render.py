@@ -53,18 +53,22 @@ def _detour(km: float, minutes: int | None) -> str:
     return f"{text}, +{minutes} min de desvio" if minutes is not None else f"{text} de desvio"
 
 
-def _worth(fact: WorthFact) -> str:
-    """The whole comparison, so the answer always says from where and against which station:
-    'poupas 3,81 € líquidos face ao GALP X (o mais perto de São Pedro (Arganil)), ...'"""
+def _worth(ev: Evidence, sid: int) -> str:
+    """A whole sentence that names the station, says from where and against which station,
+    and which values were assumed. Written to stand alone, so the model writes the tag as
+    its own sentence ("{worth:ID}.") and cannot break the grammar around it:
+    'Compensa ir ao **X**: poupas **3,81 €** líquidos face ao **GALP Y** (o mais perto de ...), ...'"""
+    fact = ev.worth[sid]
     o = fact.option
     origin = "de ti" if fact.origin_is_user else f"de {fact.origin_label}"
-    versus = f"face ao **{fact.reference_name.strip()}** (o mais perto {origin})"
+    versus = f"face ao **{' '.join(fact.reference_name.split())}** (o mais perto {origin})"
+    target = _station(ev, sid)
     if o.worth_it:
-        text = (f"poupas **{_num(o.net_eur, 2)} €** líquidos {versus}, "
+        text = (f"Compensa ir ao {target}: poupas **{_num(o.net_eur, 2)} €** líquidos {versus}, "
                 f"mais {o.extra_minutes} min de caminho (ida e volta)")
     else:
-        text = (f"**não compensa** {versus}: poupas {_num(o.savings_eur, 2)} € no preço mas gastas "
-                f"{_num(o.fuel_cost_eur, 2)} € no desvio, mais {o.extra_minutes} min (ida e volta)")
+        text = (f"**Não compensa** ir ao {target} {versus}: poupas {_num(o.savings_eur, 2)} € no preço "
+                f"mas gastas {_num(o.fuel_cost_eur, 2)} € no desvio, mais {o.extra_minutes} min (ida e volta)")
     return f"{text}; {_basis(fact)}"
 
 
@@ -107,7 +111,7 @@ def _replace(ev: Evidence, kind: str, raw: str) -> str:
     if kind == "detour":
         return _detour(*ev.detours[sid])
     if kind == "worth":
-        return _worth(ev.worth[sid])
+        return _worth(ev, sid)
     if kind == "hours":
         return _hours(*ev.hours[sid])
     if kind == "services":
@@ -134,10 +138,15 @@ def sources_for(ev: Evidence, kinds: set[str]) -> list[str]:
     return sources
 
 
+def fill(body: str, ev: Evidence) -> str:
+    """The body with every tag replaced by its value (no TYPE line, no sources)."""
+    return TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2)), body)
+
+
 def render(text: str, ev: Evidence) -> FinalAnswer:
     """Turn validated model text into what the user sees."""
     rtype, body = split_type(text)
-    rendered = TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2)), body)
+    rendered = fill(body, ev)
     sources = sources_for(ev, {kind for kind, _ in TAG.findall(body)})
     if sources:
         rendered = f"{rendered}\n\n_{' '.join(sources)}_"

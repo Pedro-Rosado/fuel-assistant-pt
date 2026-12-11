@@ -27,7 +27,7 @@ from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from agent.agent_tools import AGENT_TOOLS, AgentContext
-from agent.answer import FinalAnswer, fallback, render, validate
+from agent.answer import FinalAnswer, fallback, render, style_errors, validate
 from agent.errors import describe
 from agent.models import Rung, load_ladder
 from agent.prompts import SYSTEM_PROMPT
@@ -155,7 +155,7 @@ def ask(question: str, conn: psycopg.Connection, *, shared_location: tuple[float
             trace.tool_calls += [f"{c['name']}({', '.join(f'{k}={v!r}' for k, v in c['args'].items())})"
                                  for c in calls]
             text = _final_text(result["messages"])
-            errors = validate(text, ctx.evidence)
+            errors = validate(text, ctx.evidence) or style_errors(text, ctx.evidence)   # grounded, then readable
             if not errors:
                 trace.rung = rung.name
                 trace.model = _model_name(result["messages"])

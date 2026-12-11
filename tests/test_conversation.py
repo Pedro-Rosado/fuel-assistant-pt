@@ -175,7 +175,7 @@ def test_worth_it_follow_up_uses_the_last_search(world):
     # (worth-it compares the others against the nearest one, so it is asked about `other`)
     model = _model(
         _call("check_worth_it"),
-        AIMessage(content=f"TYPE: answer\nNo {{station:{other}}} {{worth:{other}}}."))
+        AIMessage(content=f"TYPE: answer\n{{worth:{other}}}."))
     second = converse("compensa ir lá?", conn, cid, context=new_context(), use_cache=False,
                       ladder=_ladder(model))
 
@@ -212,7 +212,7 @@ def test_a_repeated_first_question_is_answered_from_the_cache(world):
 
         # ... and the cached turn left a real memory: "compensa ir lá?" works for user 2
         model = _model(_call("check_worth_it"),
-                       AIMessage(content=f"TYPE: answer\nNo {{station:{other}}} {{worth:{other}}}."))
+                       AIMessage(content=f"TYPE: answer\n{{worth:{other}}}."))
         follow = converse("compensa ir lá?", conn, other_cid, context=new_context(), ladder=_ladder(model))
         assert follow.trace.rejections == [] and not follow.answer.used_fallback
     finally:
