@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-11",
+  "judge_model": "openai/gpt-oss-120b",
+  "labelled_turns": 36,
+  "min_labels": 30,
+  "kappa_min": 0.8,
+  "criteria": {
+    "answers_question": {
+      "n": 36,
+      "agreement": 0.972,
+      "kappa": 0.0,
+      "confusion": {
+        "pass->pass": 35,
+        "fail->pass": 1
+      },
+      "trusted": false
+    },
+    "faithful": {
+      "n": 36,
+      "agreement": 0.722,
+      "kappa": 0.286,
+      "confusion": {
+        "pass->pass": 23,
+        "fail->pass": 2,
+        "n/a->pass": 8,
+        "n/a->n/a": 3
+      },
+      "trusted": false
+    },
+    "states_assumptions": {
+      "n": 36,
+      "agreement": 0.889,
+      "kappa": 0.75,
+      "confusion": {
+        "pass->pass": 9,
+        "n/a->n/a": 23,
+        "pass->n/a": 2,
+        "fail->n/a": 2
+      },
+      "trusted": false
+    },
+    "clear_pt": {
+      "n": 36,
+      "agreement": 0.778,
+      "kappa": 0.0,
+      "confusion": {
+        "pass->pass": 28,
+        "fail->pass": 8
+      },
+      "trusted": false
+    }
+  }
+}

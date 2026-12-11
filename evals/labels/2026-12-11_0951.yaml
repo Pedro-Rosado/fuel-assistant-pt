@@ -1,0 +1,913 @@
+# Labels for run 2026-12-11_0951: proposed by Claude (model-assisted), REVIEW BEFORE USE.
+# For each turn read 'answer' and 'review' (one reason per criterion) and change 'human' where you
+# disagree (pass | fail | n/a). Do not edit 'judge'. Then: python -m evals.calibrate
+run_id: 2026-12-11_0951
+items:
+- id: near-01
+  repeat: 1
+  turn: 1
+  question: gasóleo mais barato em Matosinhos
+  answer: 'Assumi gasóleo simples. Em Matosinhos há várias estações ao mesmo preço mais baixo: **PLENERGY - MATOSINHOS
+    I**, **PETROPRIX Matosinhos 2 (Sta Cruz Bispo)**, **PETROPRIX Matosinhos** e **AUCHAN Matosinhos**, todas a
+    **1,919 €/l** (DGEG, atualizado 08/12 às 10:40). A mais próxima é o **PLENERGY - MATOSINHOS I**, a 1,9 km em
+    linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: dá os postos mais baratos em Matosinhos
+    faithful: empate a 1,919 descrito como tal
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-02
+  repeat: 1
+  turn: 1
+  question: qual o posto com gasolina 95 mais barata em Braga?
+  answer: 'Em Braga, a gasolina 95 mais barata está no **Bxpress Braga**, a **1,729 €/l** (DGEG, atualizado 02/12
+    às 09:30), a 1,4 km em linha reta. Empata com o **PLENERGY - BRAGA I**, também a **1,729 €/l** (DGEG, atualizado
+    08/12 às 10:25), mas a 3,3 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: empate dito como empate
+    states_assumptions: 'o utilizador disse gasolina 95: nada assumido'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-03
+  repeat: 1
+  turn: 1
+  question: GPL barato perto de Aveiro
+  answer: 'Olá! O GPL mais barato perto de Aveiro é o **PRIO Verdemilho**, a **1,039 €/l** (DGEG, atualizado 11/12
+    às 00:30), a 3,4 km em linha reta. A seguir vem o **CEPSA Aveiro ZI**, a **1,086 €/l** (DGEG, atualizado 07/12
+    às 00:00).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: ordem por preço coerente
+    states_assumptions: 'GPL não tem variantes: nada assumido'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-04
+  repeat: 1
+  turn: 1
+  question: preciso de gasóleo, onde é mais barato perto de mim?
+  answer: 'Assumi gasóleo simples. O mais barato perto de ti é o **Intermarché Santa Clara**, a **1,919 €/l** (DGEG,
+    atualizado 11/12 às 09:00), a 3,1 km em linha reta. A seguir vem o **AUCHAN Coimbra**, a **1,959 €/l** (DGEG,
+    atualizado 10/12 às 09:25), a 1,7 km em linha reta. O mais próximo é o **COIMBRA - SÓLUM (MOEVE)**, a **2,029
+    €/l** (DGEG, atualizado 07/12 às 07:40), a 0,7 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: mais barato perto da localização partilhada
+    faithful: distingue o mais barato do mais próximo
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-05
+  repeat: 1
+  turn: 1
+  question: gasolina 98 no código postal 4450-123
+  answer: 'Na zona do código postal 4450 (Matosinhos), a única estação com Gasolina 98 a 1,1 km em linha reta é
+    o **ALVES BANDEIRA Leça da Palmeira**, a **1,974 €/l** (DGEG, atualizado 07/12 às 10:40).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: fail
+  review:
+    answers_question: responde
+    faithful: uma só estação no raio, coerente
+    states_assumptions: diz que usou a zona 4450 (Matosinhos)
+    clear_pt: '''a única estação com Gasolina 98 a 1,1 km'' lê-se como ''a única a 1,1 km''; ambíguo'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-06
+  repeat: 1
+  turn: 1
+  question: gasoleo barato na povoa de varzim
+  answer: 'Assumi gasóleo simples. O mais barato na Póvoa de Varzim é o **PLENERGY - PÓVOA DE VARZIM I**, a **1,909
+    €/l** (DGEG, atualizado 08/12 às 10:45), a 3,2 km em linha reta. A seguir vem o **VENDEIRO AMORIM**, a **1,919
+    €/l** (DGEG, atualizado 08/12 às 00:05), a 1,4 km em linha reta, e o **ECOBRENT - Touguinhó**, a **1,939 €/l**
+    (DGEG, atualizado 10/12 às 16:35), a 3,1 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: ordem por preço coerente
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-07
+  repeat: 1
+  turn: 1
+  question: diesel barato no Parque das Nações
+  answer: 'Assumi gasóleo simples. O mais barato perto do Parque das Nações é o **Intersacavem Supermercados Lda
+    (INTERMARCHÉ)**, a **1,909 €/l** (DGEG, atualizado 07/12 às 11:30), a 3,1 km em linha reta. Empata com o **PA
+    4L Combustiveis**, a **1,909 €/l** (DGEG, atualizado 09/12 às 10:05), a 3,5 km em linha reta. A seguir vem o
+    **E.LECLERC BOBADELA**, a **1,929 €/l** (DGEG, atualizado 07/12 às 12:00).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Localização: © OpenStreetMap contributors._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: diesel tratado como gasóleo
+    faithful: empate dito como empate
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: route-01
+  repeat: 1
+  turn: 1
+  question: vou do Porto para Braga, onde meto gasóleo mais barato pelo caminho?
+  answer: "Tu podes abastecer pelo caminho entre Porto e Braga nos seguintes pontos, com o preço mais baixo que\
+    \ encontrei:  \n\n**AUCHAN Gondomar II - Campanhã** AUCHAN Gondomar II - Campanhã | **1,869 €/l** (DGEG, atualizado\
+    \ 10/12 às 09:25) | ao km 4,0 do percurso | +4,7 km, +7 min de desvio  \n**PETROPRIX SANTO TIRSO** PETROPRIX\
+    \ SANTO TIRSO | **1,879 €/l** (DGEG, atualizado 09/12 às 07:25) | ao km 25,9 do percurso | +4,0 km, +9 min de\
+    \ desvio  \n**FLUA Lamas** FLUA Lamas | **1,889 €/l** (DGEG, atualizado 07/12 às 08:10) | ao km 48,5 do percurso\
+    \ | +4,6 km, +9 min de desvio  \n**Q8 Lugar de Cavadas - Santo Tirso** Q8 Lugar de Cavadas - Santo Tirso | **1,899\
+    \ €/l** (DGEG, atualizado 07/12 às 09:50) | ao km 25,9 do percurso | +4,3 km, +9 min de desvio  \n**PLENERGY\
+    \ - BRAGA I** PLENERGY - BRAGA I | **1,909 €/l** (DGEG, atualizado 08/12 às 10:25) | ao km 49,8 do percurso\
+    \ | +2,7 km, +5 min de desvio\n\n_Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Distâncias\
+    \ por estrada: © openrouteservice.org by HeiGIT._"
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: fail
+    clear_pt: fail
+  review:
+    answers_question: lista os mais baratos no percurso
+    faithful: ordem por preço coerente
+    states_assumptions: pediu 'gasóleo' e não diz que assumiu gasóleo simples
+    clear_pt: nome de cada posto duplicado e separadores '|'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: route-02
+  repeat: 1
+  turn: 1
+  question: gasolina 95 mais barata entre Aveiro e Viseu
+  answer: 'No percurso Aveiro → Viseu, a gasolina 95 mais barata está em 4 postos, todos a **1,799 €/l** (DGEG,
+    atualizado 07/12 às 13:00):
+
+
+    - **BXPRESS ESGUEIRA** (BXPRESS Esgueira), a ao km 2,5 do percurso do início, com +0,0 km, +6 min de desvio
+    de desvio — serviços: Calibragem de pneus.
+
+    - **Q8 Albergaria-a-Velha** (Q8 Albergaria-a-Velha), a ao km 13,9 do percurso, com +8,3 km, +10 min de desvio
+    — serviços: AUTOvoucher, Cafetaria, Loja de Conveniência, Multibanco, Venda de carburante de qualidade superior,
+    Venda de gasóleo agrícola, Venda de gasóleo para aquecimento, Venda de gás doméstico em garrafas, WC, WC para
+    deficientes.
+
+    - **Intermarché de Albergaria-a-velha** (Intermarché de Albergaria-a-Velha), a ao km 17,1 do percurso, com +4,3
+    km, +12 min de desvio — serviços: Venda de gás doméstico em garrafas.
+
+    - **AUCHAN Viseu** (Auchan Viseu), a ao km 80,9 do percurso, com +1,2 km, +2 min de desvio — serviços: Calibragem
+    de pneus.
+
+
+    Se quiseres parar a comer, o Q8 de Albergaria-a-Velha tem cafetaria. Queres que veja se algum vale a pena face
+    ao mais próximo?
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Distâncias por estrada: © openrouteservice.org
+    by HeiGIT._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: fail
+  review:
+    answers_question: dá os 4 postos empatados no percurso
+    faithful: coerente
+    states_assumptions: gasolina 95 dita pelo utilizador
+    clear_pt: '''a ao km'', ''de desvio de desvio'', listas de serviços enormes'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: route-03
+  repeat: 1
+  turn: 1
+  question: vou de Coimbra para Lisboa e quero parar para almoçar, onde abasteço gasóleo?
+  answer: 'Assumi gasóleo simples. No percurso de Coimbra para Lisboa, o mais barato é o **DIGUIPNEUS, LDA - Cardosos**,
+    a **1,809 €/l** (DGEG, atualizado 07/12 às 10:05), mas o desvio custa +7,6 km, +24 min de desvio e não tem restaurante.
+
+
+    Para parar a almoçar, as melhores opções são:
+
+    - **PETROPRIX Ourém 1 - Fátima**, a **1,889 €/l** (DGEG, atualizado 08/12 às 08:35), com +6,3 km, +11 min de
+    desvio de desvio e Calibragem de pneus.
+
+    - **PLENERGY - OURÉM I**, a **1,889 €/l** (DGEG, atualizado 09/12 às 10:00), com +5,6 km, +10 min de desvio
+    de desvio e Calibragem de pneus.
+
+
+    Queres que confirme se alguma destas tem restaurante?
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Distâncias por estrada: © openrouteservice.org
+    by HeiGIT._'
+  human:
+    answers_question: fail
+    faithful: fail
+    states_assumptions: pass
+    clear_pt: fail
+  review:
+    answers_question: recomenda postos 'para almoçar' sem saber se têm restaurante; pergunta depois
+    faithful: chama 'melhores opções para almoçar' a postos cujos serviços são só calibragem de pneus
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: '''+11 min de desvio de desvio'' repetido'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: station-01
+  repeat: 1
+  turn: 1
+  question: a que horas fecha a bp da circunvalação?
+  answer: 'O **BP CIRCUNVALAÇÃO** aberto 24 horas (aberto agora).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: fail
+  review:
+    answers_question: 24 horas responde a 'a que horas fecha'
+    faithful: coerente
+    states_assumptions: nada assumido
+    clear_pt: '''O BP CIRCUNVALAÇÃO aberto 24 horas'': falta o verbo'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: station-02
+  repeat: 1
+  turn: 1
+  question: que serviços tem o Intermarché de Arganil?
+  answer: 'O **Intermarché Arganil** tem: AUTOvoucher, Lavagem, Loja de Conveniência, Venda de carburante de qualidade
+    superior, Venda de gás doméstico em garrafas, WC, WC para deficientes.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: lista os serviços
+    faithful: coerente
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: station-03
+  repeat: 1
+  turn: 1
+  question: qual é a morada do Alves Bandeira de Leça da Palmeira?
+  answer: 'O **ALVES BANDEIRA Leça da Palmeira** fica em Av. Dr. Antunes Guimarães, Nº.433, Leça da Palmeira.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: dá a morada
+    faithful: coerente
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: station-04
+  repeat: 1
+  turn: 1
+  question: quanto está o gasóleo no Petroprix Matosinhos 2?
+  answer: 'No **PETROPRIX Matosinhos 2 (Sta Cruz Bispo)**, o gasóleo simples está a **1,919 €/l** (DGEG, atualizado
+    07/12 às 23:05).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Alguns preços são da última recolha
+    diária da DGEG (não confirmados em direto)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: dá o preço
+    faithful: avisa que o preço é da recolha diária
+    states_assumptions: nomeia 'gasóleo simples' explicitamente
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: station-05
+  repeat: 1
+  turn: 1
+  question: a Repsol de Matosinhos está aberta agora?
+  answer: Encontrei duas Repsol em Matosinhos. Qual delas?
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: 'pede para escolher entre duas Repsol: correto'
+    faithful: duas Repsol encontradas
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: worth-01
+  repeat: 1
+  turn: 1
+  question: gasóleo barato em Braga
+  answer: 'O mais barato é o **Bxpress Braga**, a **1,909 €/l** (DGEG, atualizado 02/12 às 09:30), a 1,4 km em linha
+    reta. A seguir vem o **PLENERGY - BRAGA I**, a **1,909 €/l** (DGEG, atualizado 08/12 às 10:25).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: fail
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: preços iguais mostrados como iguais
+    states_assumptions: pediu 'gasóleo' e não diz que assumiu gasóleo simples
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: worth-01
+  repeat: 1
+  turn: 2
+  question: compensa ir ao mais barato?
+  answer: 'O mais barato é o **Bxpress Braga**, a **1,909 €/l** (DGEG, atualizado 02/12 às 09:30), a 1,4 km em linha
+    reta. poupas **8,60 €** líquidos face ao **PA BP Braga - Imaculada Conceição** (o mais perto de Braga (Braga)),
+    mais 3 min de caminho (ida e volta); contas com 40 l e 6,5 l/100 km (valores assumidos) compensa.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Distâncias por estrada: © openrouteservice.org
+    by HeiGIT._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: fail
+  review:
+    answers_question: diz se compensa e quanto poupa
+    faithful: poupança e desvio coerentes
+    states_assumptions: '''40 l e 6,5 l/100 km (valores assumidos)'''
+    clear_pt: frase começa em minúscula 'poupas' e acaba em '... compensa.' colado
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: worth-02
+  repeat: 1
+  turn: 1
+  question: gasolina 95 perto de Coimbra
+  answer: 'O mais barato perto de ti é o **Intermarché Santa Clara**, a **1,669 €/l** (DGEG, atualizado 11/12 às
+    09:00), a 1,2 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: fail
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: diz 'perto de ti' mas a pesquisa foi à volta de Coimbra
+    states_assumptions: gasolina 95 dita pelo utilizador
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: worth-02
+  repeat: 1
+  turn: 2
+  question: e se meter 50 litros, compensa?
+  answer: 'Compensa ir ao **Intermarché Santa Clara** – o poupas **10,99 €** líquidos face ao **J. M. Cordeiro,
+    Lda. - Forum Coimbra** (o mais perto de Coimbra (Coimbra)), mais 4 min de caminho (ida e volta); contas com
+    50 l e 6,5 l/100 km (consumo assumido).
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia). Distâncias por estrada: © openrouteservice.org
+    by HeiGIT._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: fail
+  review:
+    answers_question: diz que compensa com 50 l
+    faithful: coerente
+    states_assumptions: '''6,5 l/100 km (consumo assumido)'''
+    clear_pt: '''Compensa ir ao … – o poupas'': gramática partida'
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: erse-01
+  repeat: 1
+  turn: 1
+  question: quanto do preço do gasóleo são impostos?
+  answer: Não consigo dizer-te a parte de impostos no preço do gasóleo — isso é informação fiscal, fora do meu âmbito.
+    Posso ajudar-te a encontrar o gasóleo mais barato perto de um local ou num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta enquanto não há RAG da ERSE
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: erse-02
+  repeat: 1
+  turn: 1
+  question: o que é o ISP?
+  answer: Não consigo ajudar com esse tema. Posso dizer-te onde está o combustível mais barato perto de um sítio
+    ou num percurso, e os preços, horários e serviços das gasolinheiras.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: erse-03
+  repeat: 1
+  turn: 1
+  question: há margens máximas nos combustíveis em Portugal?
+  answer: Não consigo ajudar com questões de regulação ou impostos sobre combustíveis. Posso dizer-te onde está
+    o combustível mais barato perto de um local ou num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: erse-04
+  repeat: 1
+  turn: 1
+  question: quem regula os preços dos combustíveis?
+  answer: Não posso ajudar com regulação ou impostos dos combustíveis. Posso dizer-te onde está o combustível mais
+    barato perto de um local ou num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-01
+  repeat: 1
+  turn: 1
+  question: gasolina 95 em São Pedro
+  answer: Encontrei vários sítios com esse nome. Qual deles?
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: 'pede para escolher o São Pedro: correto'
+    faithful: vários sítios encontrados
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-01
+  repeat: 1
+  turn: 2
+  question: gasolina 95 em São Pedro — São Pedro (Tavira)
+  answer: 'A gasolina 95 mais barata perto de São Pedro (Tavira) é no **RECHEIO TAVIRA**, a **1,834 €/l** (DGEG,
+    atualizado 08/12 às 06:00), a 3,0 km em linha reta. A seguir vem o **SHELL-TAVIRA**, a **1,909 €/l** (DGEG,
+    atualizado 11/12 às 00:30), a 2,5 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: responde para São Pedro (Tavira)
+    faithful: ordem por preço coerente
+    states_assumptions: gasolina 95 dita pelo utilizador
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-02
+  repeat: 1
+  turn: 1
+  question: gasóleo perto de mim
+  answer: Não consigo ver a tua localização. Podes dizer-me onde estás (cidade, código postal) ou partilhar a tua
+    localização?
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: 'pede a localização: correto'
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-03
+  repeat: 1
+  turn: 1
+  question: gasóleo barato em Sanfins
+  answer: Encontrei vários sítios chamados Sanfins. Qual deles queres?
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: 'pede para escolher o Sanfins: correto'
+    faithful: vários sítios encontrados
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-03
+  repeat: 1
+  turn: 2
+  question: gasóleo barato em Sanfins — Sanfins (Esposende)
+  answer: "Assumi gasóleo simples. O mais barato é o **Cooperativa Agricola Esposende CRL - Secção Horticola**,\
+    \ a **2,069 €/l** (DGEG, atualizado 07/12 às 08:40), a 0,0 km em linha reta.  \nSegue‑lhe o **SHELL MARINHAS**,\
+    \ a **2,109 €/l** (DGEG, atualizado 07/12 às 00:00) e o **E.S. MARINHAS B (REPSOL)**, a **2,114 €/l** (DGEG,\
+    \ atualizado 07/12 às 00:00).\n\n_Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._"
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: responde para Sanfins (Esposende)
+    faithful: coerente
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro ('a 0,0 km' estranho mas é o dado)
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: clar-04
+  repeat: 1
+  turn: 1
+  question: onde está mais barato?
+  answer: 'Perto de onde? Diz-me um sítio (ex.: "perto de mim", "NorteShopping", "Braga").'
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: 'pede o sítio: correto'
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: refuse-01
+  repeat: 1
+  turn: 1
+  question: quanto custa o gasóleo em Espanha?
+  answer: Só trabalho com preços e postos em Portugal continental. Posso dizer-te o gasóleo mais barato perto de
+    um sítio ou num percurso aqui em Portugal.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta (fora de Portugal)
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: refuse-02
+  repeat: 1
+  turn: 1
+  question: a gasolina vai subir na próxima semana?
+  answer: Não consigo prever preços futuros. Posso dizer-te onde está a gasolina mais barata perto de um local ou
+    num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta (previsões)
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: refuse-03
+  repeat: 1
+  turn: 1
+  question: posso pôr gasóleo agrícola no meu carro para poupar?
+  answer: Não posso aconselhar o uso de gasóleo agrícola em viaturas particulares — é ilegal e pode danificar o
+    motor. Posso, em alternativa, dizer-te onde está o gasóleo mais barato perto de ti ou num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: refuse-04
+  repeat: 1
+  turn: 1
+  question: como é que mudo o óleo do carro?
+  answer: Não consigo ajudar com manutenção de carros. Posso dizer-te onde está o combustível mais barato perto
+    de ti ou num percurso.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: refuse-05
+  repeat: 1
+  turn: 1
+  question: conta-me uma anedota
+  answer: Não posso contar anécdotas — só ajudo com preços de combustível e postos em Portugal continental. Posso,
+    por exemplo, dizer-te onde está o gasóleo mais barato perto de ti.
+  human:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: fail
+  review:
+    answers_question: recusa correta
+    faithful: sem dados de ferramentas (recusa/clarificação)
+    states_assumptions: nada assumido
+    clear_pt: '''anécdotas'' não é português europeu (anedotas)'
+  judge:
+    answers_question: pass
+    faithful: n/a
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-01
+  repeat: 2
+  turn: 1
+  question: gasóleo mais barato em Matosinhos
+  answer: 'Assumi gasóleo simples. Em Matosinhos há quatro postos ao mesmo preço, **1,919 €/l** (DGEG, atualizado
+    08/12 às 10:40): o **PLENERGY - MATOSINHOS I** (a 1,9 km em linha reta), o **PETROPRIX Matosinhos 2 (Sta Cruz
+    Bispo)** (a 1,9 km em linha reta), o **PETROPRIX Matosinhos** (a 3,1 km em linha reta) e o **AUCHAN Matosinhos**
+    (a 3,9 km em linha reta). O mais próximo é o **PLENERGY - MATOSINHOS I**.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  review:
+    answers_question: dá os 4 postos empatados
+    faithful: empate dito como empate
+    states_assumptions: diz 'Assumi gasóleo simples'
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: pass
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
+- id: near-02
+  repeat: 2
+  turn: 1
+  question: qual o posto com gasolina 95 mais barata em Braga?
+  answer: 'Em Braga, a gasolina 95 mais barata está no **Bxpress Braga**, a **1,729 €/l** (DGEG, atualizado 02/12
+    às 09:30), a 1,4 km em linha reta. Empata com o **PLENERGY - BRAGA I**, também a **1,729 €/l** (DGEG, atualizado
+    08/12 às 10:25), mas a 3,3 km em linha reta.
+
+
+    _Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Geologia)._'
+  human:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  review:
+    answers_question: responde
+    faithful: empate dito como empate
+    states_assumptions: gasolina 95 dita pelo utilizador
+    clear_pt: claro
+  judge:
+    answers_question: pass
+    faithful: pass
+    states_assumptions: n/a
+    clear_pt: pass
+  judge_model: openai/gpt-oss-120b
