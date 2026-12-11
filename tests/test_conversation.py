@@ -180,7 +180,8 @@ def test_worth_it_follow_up_uses_the_last_search(world):
                       ladder=_ladder(model))
 
     assert second.trace.rejections == [] and not second.answer.used_fallback
-    assert "poupas" in second.answer.text or "não compensa" in second.answer.text
+    text = second.answer.text.lower()
+    assert "poupas" in text or "não compensa" in text          # also "é mais caro", which says "não compensa"
     assert any("[preço]" in str(text) for text in model.seen)              # the model saw turn 1, without facts
 
 

@@ -5,6 +5,7 @@ Only call it on text that passed `validate`; every tag then has its fact.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from agent.answer.evidence import Evidence, PriceFact, WorthFact, _num
@@ -69,16 +70,28 @@ def _worth(ev: Evidence, sid: int) -> str:
     'Compensa ir ao **X**: poupas **3,81 €** líquidos face ao **GALP Y** (o mais perto de ...), ...'"""
     fact = ev.worth[sid]
     o = fact.option
-    origin = "de ti" if fact.origin_is_user else f"de {fact.origin_label}"
-    versus = f"face ao **{' '.join(fact.reference_name.split())}** (o mais perto {origin})"
+    origin = "de ti" if fact.origin_is_user else f"de {_place(fact.origin_label)}"
+    reference = f"**{' '.join(fact.reference_name.split())}**"
+    versus = f"face ao {reference} (o mais perto {origin})"
     target = _station(ev, sid)
     if o.worth_it:
         text = (f"Compensa ir ao {target}: poupas **{_num(o.net_eur, 2)} €** líquidos {versus}, "
                 f"mais {o.extra_minutes} min de caminho (ida e volta)")
+    elif o.savings_eur <= 0:
+        # Not cheaper at all: "poupas -4,40 €" (production, 2026-12-11) said nothing sensible.
+        # Litres and consumption change nothing here, so they are not mentioned.
+        return (f"**Não compensa** ir ao {target}: é mais caro do que o {reference} (o mais perto {origin}), "
+                f"por isso não há poupança")
     else:
         text = (f"**Não compensa** ir ao {target} {versus}: poupas {_num(o.savings_eur, 2)} € no preço "
                 f"mas gastas {_num(o.fuel_cost_eur, 2)} € no desvio, mais {o.extra_minutes} min (ida e volta)")
     return f"{text}; {_basis(fact)}"
+
+
+def _place(label: str) -> str:
+    """'Viana do Castelo (Viana do Castelo)' -> 'Viana do Castelo': a town is not its own parish."""
+    m = re.fullmatch(r"\s*(.+?)\s*\((.+?)\)\s*", label)
+    return m.group(1) if m and m.group(1).casefold() == m.group(2).casefold() else label
 
 
 def _basis(fact: WorthFact) -> str:

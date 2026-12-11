@@ -101,6 +101,7 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     state = memory.load(conn, conversation_id)
     ctx = context or AgentContext(conn=conn, shared_location=shared_location)
     ctx.last_nearby = state.last_nearby                 # "compensa ir lá?" refers to the last search
+    ctx.last_route = state.last_route if state.last_search == "route" else None   # ...or to the last route
     ctx.known_places = list(state.places)               # "e gasóleo?" reuses the place, no new question
 
     # 1. A click on a clarification option: answer the ORIGINAL question, with that place.

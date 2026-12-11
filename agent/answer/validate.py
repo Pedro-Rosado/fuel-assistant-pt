@@ -132,6 +132,12 @@ def validate(text: str, ev: Evidence) -> list[str]:
         errors.append(f"'{match.group(0).strip()}' is typed by hand; use a tag instead")
     errors += _doc_number_errors(body, ev)
 
+    # Rule 1b: braces left after the tags are a broken or invented tag ("{Worth?}" reached a
+    # user in production, 2026-12-11): the user must never see a brace
+    for match in re.finditer(r"\{[^{}]*\}|[{}]", TAG.sub(" ", body)):
+        errors.append(f"'{match.group(0)}' is not a valid tag: write tags exactly as {{kind:ID}}, "
+                      f"e.g. {{worth:123}}, or leave it out")
+
     # Rule 5: placeholders copied (or imitated) from the conversation history are not facts
     for match in _BRACKETS.finditer(body):
         errors.append(f"'{match.group(0)}' is a placeholder, not data; call the tool again and use a tag")

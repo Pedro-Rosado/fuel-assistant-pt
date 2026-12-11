@@ -5,6 +5,10 @@ What is kept, and why only this:
                  (prices and distances replaced by placeholders, see render.memory_text).
                  The model understands the conversation but cannot copy an old price.
   * last_nearby  the last find_cheapest_nearby result: "compensa ir lá?" needs it.
+  * last_route   the last find_cheapest_on_route result, and `last_search` says which of
+                 the two came last: after a route, "compensa ir lá?" is about a station
+                 of the route, whose detour is already known, not about the last
+                 search near a place (production, 2026-12-11).
   * pending      the options of an unanswered clarification, with their coordinates
                  (places) or their ids (stations): a click on "São Pedro (Tavira)" or on
                  one of two same-named stations is resolved by code, not by the model.
@@ -21,6 +25,8 @@ ingestion job deletes rows idle for over a day (ingestion/load.py).
 
 from __future__ import annotations
 
+from typing import Literal
+
 import psycopg
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from psycopg.types.json import Jsonb
@@ -28,7 +34,8 @@ from pydantic import BaseModel, Field
 
 from agent import config
 from agent.answer import Evidence
-from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location, StationSummary
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, GeocodeResult, Location,
+                                 StationSummary)
 from agent.tools.text import place_key, station_labels
 
 
@@ -60,6 +67,8 @@ class ConversationState(BaseModel):
     conversation_id: str
     turns: list[Turn] = Field(default_factory=list)
     last_nearby: CheapestNearbyResult | None = None
+    last_route: CheapestOnRouteResult | None = None
+    last_search: Literal["nearby", "route"] | None = None   # which of the two came last
     pending: Pending | None = None
     places: list[Location] = Field(default_factory=list)
 
@@ -85,6 +94,11 @@ def record(state: ConversationState, question: str, answer_memory: str, ev: Evid
     state.add_turn(question, answer_memory)
     if last_nearby is not None:          # a new search replaces the old; otherwise "lá" keeps its meaning
         state.last_nearby = last_nearby
+    for result in ev.results:            # this turn's searches, in call order: the last one wins
+        if isinstance(result, CheapestOnRouteResult) and result.results:
+            state.last_route, state.last_search = result, "route"
+        elif isinstance(result, CheapestNearbyResult) and result.results:
+            state.last_search = "nearby"
     state.places = _remember_places(ev, state.places)
     place, station = ev.pending_place, ev.pending_station
     if place is not None:

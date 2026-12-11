@@ -30,8 +30,8 @@ from agent.tools.cheapest_nearby import cheapest_nearby
 from agent.tools.cheapest_on_route import cheapest_on_route
 from agent.tools.erse_search import search_erse as erse_passages
 from agent.tools.geocode import geocode
-from agent.tools.schemas import (CheapestNearbyResult, ErseChunk, FindStationResult, GeocodeResult, Location,
-                                 StationSummary)
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseChunk, FindStationResult,
+                                 GeocodeResult, Location, StationSummary)
 from agent.tools.stations import find_station, station_details
 from agent.tools.text import clean_place, fold, is_here, place_key, station_labels
 from agent.tools.worth_it import worth_it
@@ -118,6 +118,7 @@ class AgentContext:
     evidence: Evidence = field(default_factory=Evidence)
     shared_location: tuple[float, float] | None = None   # (lat, lon) shared by the browser
     last_nearby: CheapestNearbyResult | None = None      # what check_worth_it compares against
+    last_route: CheapestOnRouteResult | None = None      # set when the conversation's last search was a route
     known_places: list[Location] = field(default_factory=list)   # the user's click, then places of this conversation
     chosen_station: StationSummary | None = None         # the station the user clicked among same-named ones
     dgeg: DgegClient | None = None                       # injectable clients (tests)
@@ -279,6 +280,20 @@ def run_cheapest_on_route(ctx: AgentContext, destination: str, origin: str | Non
 @_safe
 def run_check_worth_it(ctx: AgentContext, station_ids: list[int] | None, litres: float | None,
                        consumption_l_100km: float | None) -> dict[str, Any]:
+    route = ctx.last_route
+    if route is not None and route.results:
+        # "compensa ir la?" after a route: "la" is a station of the route, and its detour is
+        # already computed. Comparing with an older search near some other place gave a
+        # wrong answer in production (2026-12-11). The route's stations become citable.
+        if route not in ctx.evidence.results:
+            ctx.evidence.add(route)
+        fid = route.results[0].fuel_id
+        return {"status": "route",
+                "stations": [{"station_id": s.station_id, "name": s.station_name, "price_eur": str(s.price_eur),
+                              "detour_km": s.detour_km, "detour_minutes": s.detour_minutes} for s in route.results],
+                "next": "The last search was a route: there is no nearest station to compare with. For the "
+                        f"station the user means, give {{price:ID:{fid}}} and its extra drive {{detour:ID}}, "
+                        "and let the user weigh it; do not call check_worth_it again."}
     nearby = ctx.last_nearby
     if nearby is None or nearby.nearest is None:
         return {"status": "error", "next": "Call find_cheapest_nearby first; worth-it compares against its results."}
