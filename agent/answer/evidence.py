@@ -133,6 +133,8 @@ class Evidence:
             for o in result.options:
                 self._station(o.station.station_id, name=o.station.station_name, brand=o.station.brand,
                               lat=o.station.lat, lon=o.station.lon)
+                # the extra drive is a detour too: models cite it as {detour:ID} (run 2026-12-11)
+                self.detours.setdefault(o.station.station_id, (o.extra_km, o.extra_minutes))
                 self.worth[o.station.station_id] = WorthFact(
                     option=o, litres=result.litres, consumption=result.consumption_l_100km,
                     litres_assumed=result.litres_assumed, consumption_assumed=result.consumption_assumed,

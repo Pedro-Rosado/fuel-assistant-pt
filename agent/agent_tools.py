@@ -264,11 +264,16 @@ def run_check_worth_it(ctx: AgentContext, station_ids: list[int] | None, litres:
     if result.status == "unavailable":
         return {"status": "unavailable", "next": "Reply with TYPE: unavailable: road distances failed."}
     return {
-        "status": "ok", "reference_station_id": nearby.nearest.station_id,
+        "status": "ok", "place": nearby.location.label, "fuel_id": nearby.fuel_id,
+        "reference_station_id": nearby.nearest.station_id, "reference_name": nearby.nearest.station_name,
         "litres": result.litres, "litres_assumed": result.litres_assumed,
         "consumption_l_100km": result.consumption_l_100km, "consumption_assumed": result.consumption_assumed,
-        "options": [{"station_id": o.station.station_id, "worth_it": o.worth_it, "net_eur": str(o.net_eur),
+        "options": [{"station_id": o.station.station_id, "name": o.station.station_name,
+                     "price_eur": str(o.station.price_eur), "worth_it": o.worth_it, "net_eur": str(o.net_eur),
                      "extra_minutes": o.extra_minutes} for o in result.options],
+        # the follow-up turn failed most in the 2026-12-11 run: say exactly which tags to write
+        "next": "Write {worth:ID}. as its own sentence for each option you mention; "
+                f"a price is {{price:ID:{nearby.fuel_id}}}.",
     }
 
 
@@ -349,8 +354,9 @@ def find_cheapest_on_route(runtime: ToolRuntime[AgentContext], destination: str,
 @tool(parse_docstring=True)
 def check_worth_it(runtime: ToolRuntime[AgentContext], station_ids: list[int] | None = None,
                    litres: float | None = None, consumption_l_100km: float | None = None) -> dict[str, Any]:
-    """Is a cheaper station worth the drive, instead of the nearest one? Uses the last
-    find_cheapest_nearby search.
+    """Is a cheaper station worth the drive, instead of the nearest one? Call it for every
+    "compensa?" / "vale a pena?", also as a follow-up: it uses the last find_cheapest_nearby
+    search of the conversation, so there is no need to search again.
 
     Args:
         station_ids: stations to compare (default: all from that search).
