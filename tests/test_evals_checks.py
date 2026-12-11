@@ -69,3 +69,30 @@ def test_the_fuel_is_compared_as_a_fuel():
     trace = _trace(("find_cheapest_nearby", {"place": "Braga", "fuel": "gasóleo"}))
     assert _failed(check_turn(EXPECT, FinalAnswer(type="answer", text=""), trace,
                               "TYPE: answer\n{station:1} {price:1:2101}")) == {}
+
+
+def test_a_citation_must_come_from_the_expected_document_kind():
+    """ADR-005: "qual é o ISP esta semana?" must cite the weekly report, not the explainer."""
+    from datetime import date
+
+    from agent.answer import Evidence
+    from agent.tools.schemas import ErseChunk, ErseSearchResult
+
+    def chunk(cid, kind):
+        return ErseChunk(chunk_id=cid, kind=kind, title="t", url="https://erse.pt/x.pdf",
+                         published_on=date(2026, 12, 7), heading="h", text="x", score=0.1)
+
+    ev = Evidence()
+    ev.add(ErseSearchResult(status="ok", query="q", chunks=[chunk(1, "explainer"), chunk(2, "weekly_report")]))
+    expect = Expect(type="answer", tools=["search_erse"], tags=["doc"], doc_kinds=["weekly_report"])
+    trace = _trace(("search_erse", {"question": "isp"}))
+
+    assert _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "TYPE: answer\nx {doc:2}.", ev)) == {}
+    failed = _failed(check_turn(expect, FinalAnswer(type="answer", text=""), trace, "TYPE: answer\nx {doc:1}.", ev))
+    assert failed == {"doc_kind": "expected ['weekly_report'], cited ['explainer']"}
+
+
+def test_doc_kinds_without_a_doc_tag_is_a_dataset_error():
+    import pytest
+    with pytest.raises(ValueError, match="doc_kinds"):
+        Expect(type="answer", tools=["search_erse"], doc_kinds=["weekly_report"])

@@ -7,8 +7,8 @@ remembered turns and, for the answer, the tool results. Free tiers count tokens 
 minute (Groq: 8,000 per model), so this is the budget to cut. Counts use the GPT-OSS
 tokenizer (o200k_base); other models differ by a few percent.
 
-The tool results are REAL: this calls the four tools once (DGEG, ORS, database),
-but never a model.
+The tool results are REAL: this calls every tool once (DGEG, ORS, database, Gemini
+embeddings for search_erse), but never a model.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from agent import config
 from agent.agent_tools import (AGENT_TOOLS, AgentContext, run_check_worth_it, run_cheapest_nearby,
-                               run_cheapest_on_route, run_station_info)
+                               run_cheapest_on_route, run_search_erse, run_station_info)
 from agent.prompts import SYSTEM_PROMPT
 
 _ENCODING = tiktoken.get_encoding("o200k_base")
@@ -40,10 +40,11 @@ def _tool_results(conn: psycopg.Connection) -> dict[str, int]:
     """Tokens of each tool's reply to the model, from one real call each."""
     ctx = AgentContext(conn=conn)
     calls = {
-        "find_cheapest_nearby": lambda: run_cheapest_nearby(ctx, "Matosinhos", "gasóleo", 5),
+        "find_cheapest_nearby": lambda: run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 5),
         "check_worth_it": lambda: run_check_worth_it(ctx, None, None, None),       # uses the search above
-        "find_cheapest_on_route": lambda: run_cheapest_on_route(ctx, "Braga", "Porto", "gasóleo"),
+        "find_cheapest_on_route": lambda: run_cheapest_on_route(ctx, "Braga", "Porto", "gasoleo_simples"),
         "get_station_info": lambda: run_station_info(ctx, "BP Circunvalação", None, None),
+        "search_erse": lambda: run_search_erse(ctx, "quanto do preço do gasóleo são impostos?"),
     }
     return {name: tokens(json.dumps(call(), ensure_ascii=False)) for name, call in calls.items()}
 
@@ -58,7 +59,7 @@ def main() -> None:
     fixed = prompt + schemas                       # in EVERY call
     print(f"{'Part of the context':40} {'tokens':>7}")
     print(f"{'system prompt':40} {prompt:>7}")
-    print(f"{'tool schemas (4 tools)':40} {schemas:>7}")
+    print(f"{f'tool schemas ({len(AGENT_TOOLS)} tools)':40} {schemas:>7}")
     print(f"{f'history ({config.MEMORY_TURNS} remembered turns)':40} {history:>7}")
     for name, n in results.items():
         print(f"{'result: ' + name:40} {n:>7}")

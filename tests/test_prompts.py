@@ -10,19 +10,19 @@ from agent.prompts import SYSTEM_PROMPT
 EXAMPLES = re.findall(r"(TYPE: \w+\n.+?)(?:\n\n|\Z)", SYSTEM_PROMPT.split("# Examples")[1], re.S)
 
 
-# {doc:ID} reaches the prompt with the search_erse tool (ADR-005, stage 4); until then the
-# model cannot get a passage to cite, so the tag is not taught.
-NOT_YET_IN_PROMPT = {"doc"}
-
-
 def test_every_tag_kind_is_documented():
-    for kind in set(_TAG_ARITY) - NOT_YET_IN_PROMPT:
+    for kind in _TAG_ARITY:
         assert "{" + kind + ":" in SYSTEM_PROMPT, f"tag {kind} missing from the prompt"
 
 
 def test_every_response_type_is_documented():
     for t in TYPES:
         assert f"- {t}:" in SYSTEM_PROMPT
+
+
+def test_every_tool_is_named_where_the_prompt_relies_on_it():
+    """The ERSE scope works only through search_erse: the prompt must name it."""
+    assert "search_erse" in SYSTEM_PROMPT
 
 
 def test_examples_cover_the_main_types():

@@ -17,8 +17,10 @@ QUESTIONS_FILE = Path(__file__).with_name("questions.yaml")
 
 Category = Literal["near", "route", "station", "worth", "erse", "clarification", "refusal"]
 AnswerType = Literal["answer", "clarification", "refusal", "unavailable"]
-ToolName = Literal["find_cheapest_nearby", "find_cheapest_on_route", "check_worth_it", "get_station_info"]
-TagKind = Literal["station", "price", "distance", "detour", "worth", "hours", "services", "address"]
+ToolName = Literal["find_cheapest_nearby", "find_cheapest_on_route", "check_worth_it", "get_station_info",
+                   "search_erse"]
+TagKind = Literal["station", "price", "distance", "detour", "worth", "hours", "services", "address", "doc"]
+DocKind = Literal["explainer", "study", "weekly_report"]
 
 # LLM-as-judge criteria (evals/judge.py). The same four for every turn: the judge
 # answers "n/a" when one does not apply (e.g. nothing was assumed).
@@ -35,12 +37,19 @@ class Expect(BaseModel):
     tools: list[ToolName] = Field(default_factory=list)
     args: dict[ToolName, dict[str, str | float]] = Field(default_factory=dict)
     tags: list[TagKind] = Field(default_factory=list)
+    doc_kinds: list[DocKind] = Field(default_factory=list)   # a cited ERSE passage comes from one of these (ADR-005)
 
     @model_validator(mode="after")
     def _args_need_their_tool(self) -> "Expect":
         missing = set(self.args) - set(self.tools)
         if missing:
             raise ValueError(f"args given for tools not in `tools`: {sorted(missing)}")
+        return self
+
+    @model_validator(mode="after")
+    def _doc_kinds_need_a_citation(self) -> "Expect":
+        if self.doc_kinds and "doc" not in self.tags:
+            raise ValueError("doc_kinds needs 'doc' in `tags`")
         return self
 
 

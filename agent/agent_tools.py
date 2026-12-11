@@ -5,7 +5,7 @@ Three design rules, because these signatures and docstrings ARE part of the prom
 1. Few, coarse tools. Each tool does a whole job (e.g. resolve the place AND find
    the cheapest stations), so a question needs fewer model calls -> less quota.
 2. Simple arguments. The model passes words and ids ("NorteShopping",
-   "gasóleo", 65231), never coordinates or objects. Anything complex stays
+   "gasoleo_simples", 65231), never coordinates or objects. Anything complex stays
    on the server, in the per-request AgentContext. Places are REQUIRED arguments
    ("here" for the user's own location): models skip optional arguments.
 3. Compact results. The model gets only what it needs to write tags (ids, names,
@@ -24,11 +24,13 @@ import httpx
 import psycopg
 from langchain.tools import ToolRuntime, tool
 
+from agent import config
 from agent.answer import Evidence
 from agent.tools.cheapest_nearby import cheapest_nearby
 from agent.tools.cheapest_on_route import cheapest_on_route
+from agent.tools.erse_search import search_erse as erse_passages
 from agent.tools.geocode import geocode
-from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location
+from agent.tools.schemas import CheapestNearbyResult, ErseChunk, GeocodeResult, Location
 from agent.tools.stations import find_station, station_details
 from agent.tools.text import clean_place, fold, is_here, place_key
 from agent.tools.worth_it import worth_it
@@ -320,6 +322,41 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
     }
 
 
+def _passage_text(chunk: ErseChunk) -> str:
+    """The passage as the model reads it, cut at a word near ERSE_PASSAGE_CHARS.
+
+    Cut at a space, never inside a number: the model copies numbers from what it
+    sees, and "0,49" cut from "0,49752" is not in the passage, so the validator
+    would reject it. The validator checks against the FULL text in the Evidence.
+    """
+    if len(chunk.text) <= config.ERSE_PASSAGE_CHARS:
+        return chunk.text
+    return chunk.text[:config.ERSE_PASSAGE_CHARS].rsplit(" ", 1)[0] + " (...)"
+
+
+@_safe
+def run_search_erse(ctx: AgentContext, question: str) -> dict[str, Any]:
+    """ERSE passages for the model (ADR-005). The full passages go to the Evidence:
+    the validator checks every number of a sentence with {doc:ID} against them."""
+    result = erse_passages(ctx.conn, question)
+    ctx.evidence.add(result)
+    if not result.chunks:
+        return {"status": "no_results",
+                "next": "Reply with TYPE: refusal: the ERSE documents do not cover this. "
+                        "Never answer from memory."}
+    reply: dict[str, Any] = {
+        "status": "ok",
+        "passages": [{"chunk_id": c.chunk_id, "source": c.title, "heading": c.heading,
+                      "text": _passage_text(c)} for c in result.chunks],
+        "next": "Answer only from these passages; if none answers the question, reply with TYPE: refusal "
+                "and say the ERSE documents do not cover it. End every sentence taken from a passage "
+                "with {doc:CHUNK_ID}. Copy its numbers exactly as printed; never compute or convert one.",
+    }
+    if result.stale:                  # the weekly job failed: the app adds "(pode estar desatualizado)"
+        reply["stale"] = True
+    return reply
+
+
 # -----------------------------------------------------------------------------
 # ... and the tools the model sees. The docstring is what the model reads.
 # `runtime` is injected by LangChain and hidden from the model.
@@ -379,4 +416,15 @@ def get_station_info(runtime: ToolRuntime[AgentContext], name: str, place: str |
     return run_station_info(runtime.context, name, place, fuel)
 
 
-AGENT_TOOLS = [find_cheapest_nearby, find_cheapest_on_route, check_worth_it, get_station_info]
+@tool(parse_docstring=True)
+def search_erse(runtime: ToolRuntime[AgentContext], question: str) -> dict[str, Any]:
+    """ERSE documents on how fuel prices are formed in Portugal: taxes (ISP, IVA), this
+    week's Preço Eficiente, margins, why prices change.
+
+    Args:
+        question: the user's question.
+    """
+    return run_search_erse(runtime.context, question)
+
+
+AGENT_TOOLS = [find_cheapest_nearby, find_cheapest_on_route, check_worth_it, get_station_info, search_erse]

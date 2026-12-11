@@ -80,7 +80,7 @@ def run_question(question: Question, conn: psycopg.Connection, ladder: list[Rung
                                                                 data, question.judge_note))
         result.turns.append(TurnResult(
             ask=turn.ask, question=reply.question, type=reply.answer.type, text=reply.answer.text,
-            checks=check_turn(turn.expect, reply.answer, trace, reply.model_text) + judge_checks(grades, gated or []),
+            checks=check_turn(turn.expect, reply.answer, trace, reply.model_text, ctx.evidence) + judge_checks(grades, gated or []),
             rung=trace.rung, model=trace.model, primary=trace.primary, attempts=trace.attempts,
             seconds=trace.seconds, model_calls=trace.model_calls, tokens_in=trace.tokens_in,
             tokens_cached=trace.tokens_cached, tokens_out=trace.tokens_out,

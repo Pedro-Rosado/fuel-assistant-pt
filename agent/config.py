@@ -75,5 +75,6 @@ EMBED_BATCH = 100                # texts per batchEmbedContents request
 # --- search_erse (ADR-005)
 ERSE_CANDIDATES = 20             # per search method, before fusion
 ERSE_RESULTS = 5                 # passages sent to the model
+ERSE_PASSAGE_CHARS = 1200        # each passage is cut near this length for the model (tokens per minute)
 ERSE_RRF_K = 60                  # Reciprocal Rank Fusion constant (the usual value)
 ERSE_STALE_DAYS = 14             # a weekly report older than this is flagged in the answer

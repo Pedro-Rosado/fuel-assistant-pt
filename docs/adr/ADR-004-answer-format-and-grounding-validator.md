@@ -1,7 +1,7 @@
 # ADR-004: Answer format and grounding validator
 
 - Status: accepted
-- Date: 2026-12-09 · updated 2026-12-10 (rules 5 and 6, tool contract, memory, evaluation results)
+- Date: 2026-12-09 · updated 2026-12-10 (rules 5 and 6, tool contract, memory, evaluation results) · 2026-12-11 (rule 7, `{doc}` from ADR-005)
 
 ## Context
 The assistant must never show a price, station or distance that did not come from
@@ -55,6 +55,7 @@ models do not support it. So the design cannot depend on it.
    | `{hours:<station_id>}` | "07:00-23:00 (aberto agora)" |
    | `{services:<station_id>}` | "WC, Cafetaria" or "nenhum serviço registado na DGEG" |
    | `{address:<station_id>}` | "Estrada da Circunvalação, 12033, Porto" |
+   | `{doc:<chunk_id>}` | "[1]", at the end of a sentence taken from an ERSE passage; below the answer, "Fontes ERSE: [1] title, date: link" (ADR-005) |
 
    - **Tag values are neutral fragments** (no lead-in words such as "horário de
      hoje:"), so the model's sentence around them reads naturally. The first runs
@@ -132,8 +133,8 @@ models do not support it. So the design cannot depend on it.
    - **Every tool result has a `status` and a `next`** instruction ("ambiguous ->
      reply with TYPE: clarification"), and unexpected errors become `unavailable`
      instead of a crash.
-7. **The prompt teaches by example.** Five short examples (answer, follow-up,
-   station, clarification, refusal), each of which must itself pass the validator
+7. **The prompt teaches by example.** Six short examples (answer, follow-up,
+   station, clarification, ERSE citation, refusal), each of which must itself pass the validator
    (`tests/test_prompts.py`) and none of which may repeat an evaluation question
    (`tests/test_evals_dataset.py`): small models copied the examples literally.
 

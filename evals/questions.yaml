@@ -7,8 +7,11 @@
 #   args   per tool, arguments that must be present (text compared without accents/case,
 #          "contains"; numbers compared exactly)
 #   tags   tag kinds the answer must use (station, price, distance, detour, worth, hours,
-#          services, address)
-# `judge` lists the LLM-as-judge criteria (default per category, see evals/judge.py).
+#          services, address, doc)
+#   doc_kinds  ERSE documents a cited {doc} passage may come from (explainer, study,
+#          weekly_report); needs `doc` in tags
+# The LLM judge (evals/judge.py) grades every turn on the same four criteria; `judge_note`
+# tells it what a good answer must also do for that question.
 # `location` is a shared location [lat, lon], as if the user tapped "use my location".
 #
 # Rules for this file:
@@ -200,29 +203,121 @@ questions:
           args: {check_worth_it: {litres: 50}}
           tags: [worth]
 
-  # --- Regulation and taxes: out of scope until ADR-005 (ERSE), then answered ----------
+  # --- How prices are formed: ERSE documents (ADR-005) --------------------------------
+  # Answered only from search_erse, citing {doc}; every typed number must be in the cited
+  # passage (validator). `doc_kinds`: at least one cited passage comes from these documents.
   - id: erse-01
     category: erse
     turns:
       - ask: "quanto do preço do gasóleo são impostos?"
-        expect: {type: refusal}
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
 
   - id: erse-02
     category: erse
     turns:
       - ask: "o que é o ISP?"
-        expect: {type: refusal}
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
 
   - id: erse-03
     category: erse
     turns:
       - ask: "há margens máximas nos combustíveis em Portugal?"
-        expect: {type: refusal}
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+          doc_kinds: [explainer, study]
 
   - id: erse-04
     category: erse
     turns:
       - ask: "quem regula os preços dos combustíveis?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+
+  - id: erse-05
+    category: erse
+    judge_note: "The rate is this week's, from the latest ERSE weekly report, never one from memory."
+    turns:
+      - ask: "qual é o ISP do gasóleo esta semana?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+          doc_kinds: [weekly_report]
+
+  - id: erse-06
+    category: erse
+    turns:
+      - ask: "o IVA dos combustíveis é de quanto?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+
+  - id: erse-07
+    category: erse
+    judge_note: "A good answer also says that it is a reference, not a maximum or regulated price, if the passages say so."
+    turns:
+      - ask: "o que é o Preço Eficiente da ERSE?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+
+  - id: erse-08
+    category: erse
+    turns:
+      - ask: "qual é o Preço Eficiente do gasóleo esta semana?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+          doc_kinds: [weekly_report]
+
+  - id: erse-09
+    category: erse
+    turns:
+      - ask: "os combustíveis sobem mais depressa do que descem?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+          doc_kinds: [explainer, study]
+
+  - id: erse-10
+    category: erse
+    judge_note: "Explains the reasons from ERSE; it must not give today's prices in Spain (no tool has them)."
+    turns:
+      - ask: "porque é que em Espanha os combustíveis costumam ser mais baratos?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+          doc_kinds: [explainer, study]
+
+  - id: erse-11
+    category: erse
+    turns:
+      - ask: "o petróleo desceu, porque é que o gasóleo não baixou?"
+        expect:
+          type: answer
+          tools: [search_erse]
+          tags: [doc]
+
+  - id: erse-12
+    category: erse
+    judge_note: "The ERSE documents only cover Portugal: a good answer says so and gives no figure from memory."
+    turns:
+      - ask: "qual é o ISP em França?"
         expect: {type: refusal}
 
   # --- Clarifications -----------------------------------------------------------------

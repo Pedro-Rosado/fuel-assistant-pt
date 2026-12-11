@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from agent.agent_tools import AGENT_TOOLS, fuel_id
-from agent.answer import FinalAnswer
+from agent.answer import Evidence, FinalAnswer
 from agent.answer.validate import TAG
 from agent.assistant import Trace
 from agent.tools.text import fold
@@ -42,8 +42,10 @@ def _matches(actual, expected: str | float, key: str = "") -> bool:
     return fold(str(expected)) in fold(str(actual))
 
 
-def check_turn(expect: Expect, answer: FinalAnswer, trace: Trace, model_text: str | None) -> list[Check]:
-    """All the checks of one turn, in a stable order: type, tools, args, tags, fallback."""
+def check_turn(expect: Expect, answer: FinalAnswer, trace: Trace, model_text: str | None,
+               ev: Evidence | None = None) -> list[Check]:
+    """All the checks of one turn, in a stable order: type, tools, args, tags, doc kind, fallback.
+    `ev` (the turn's Evidence) is needed only for `doc_kinds`: which document a cited passage is from."""
     checks = [Check(name="type", passed=answer.type == expect.type,
                     detail="" if answer.type == expect.type else f"got {answer.type}")]
 
@@ -66,6 +68,13 @@ def check_turn(expect: Expect, answer: FinalAnswer, trace: Trace, model_text: st
         ok = kind in used
         checks.append(Check(name=f"tag:{kind}", passed=ok,
                             detail="" if ok else ("fallback answer" if model_text is None else f"used {sorted(used)}")))
+
+    if expect.doc_kinds:
+        cited = {int(raw) for kind, raw in TAG.findall(model_text or "") if kind == "doc" and raw.isdigit()}
+        kinds = sorted({ev.docs[c].kind for c in cited if ev is not None and c in ev.docs})
+        ok = any(k in expect.doc_kinds for k in kinds)
+        checks.append(Check(name="doc_kind", passed=ok,
+                            detail="" if ok else f"expected {expect.doc_kinds}, cited {kinds or 'nothing'}"))
 
     checks.append(Check(name="no_fallback", passed=not answer.used_fallback,
                         detail="" if not answer.used_fallback else "deterministic fallback was shown"))

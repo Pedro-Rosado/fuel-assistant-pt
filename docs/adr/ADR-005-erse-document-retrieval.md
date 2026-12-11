@@ -1,7 +1,11 @@
 # ADR-005: ERSE document retrieval (RAG) with checked citations
 
-- Status: accepted
+- Status: accepted, implemented
 - Date: 2026-12-11
+
+Implemented in four stages: (1) tables, extraction and the weekly job; (2) the hybrid
+search; (3) the `{doc}` tag, the number check and the sources; (4) `search_erse` as an
+agent tool, the prompt and the evaluation questions.
 
 ## Context
 Users also ask how fuel prices are formed: "quanto do preço são impostos?", "o que é o
@@ -65,7 +69,7 @@ What the sources look like (December 2026):
 erse_document(doc_id PK, kind, title, url, published_on, period_start, period_end,
               superseded bool, sha256, ingested_at)
 erse_chunk(chunk_id PK, doc_id FK, ordinal, heading, page, text,
-           tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', heading || ' ' || text)) STORED,
+           tsv tsvector GENERATED (heading weighted A, text D, config pt_unaccent),
            embedding vector(768))
 GIN index on tsv; HNSW index on embedding (cosine).
 ```
@@ -76,8 +80,12 @@ cotação ..., ISP ..., IVA ...") so their numbers stay next to their labels.
 
 ### 3. Search: hybrid, with a full-text fallback
 A new tool, `search_erse(question)`:
-1. full-text: `websearch_to_tsquery('portuguese', question)` ranked with `ts_rank_cd`,
-   top 20;
+1. full-text with accents ignored (text search configuration `pt_unaccent`), top 20.
+   Each question word scores ln(N / passages that contain it), double when it is in the
+   heading. Postgres' `ts_rank_cd` was tried first and rejected: it has no IDF, and in
+   this corpus every passage says "preço" and "combustíveis", so those words decided the
+   ranking ("quanto do preço são impostos?" returned the price tables, not the answer on
+   taxes);
 2. vectors: the question embedded with `gemini-embedding-001`
    (`task_type=RETRIEVAL_QUERY`, 768 dimensions, 3 s timeout), top 20 by cosine;
 3. fused with Reciprocal Rank Fusion (k = 60); the top 5 chunks go to the model with
@@ -131,8 +139,11 @@ Vercel bundle small. The documents are embedded by the weekly job
   site, download, extract, chunk, embed, upsert). If ERSE changes its page, the job
   fails and emails; the assistant keeps the previous report and shows its date.
 - `pgvector` is enabled on Neon; two new tables; one new secret (`GEMINI_API_KEY`).
-- The system prompt grows by one tool and one tag (the token budget of ADR-003 is
-  raised by what the tests measure, no more).
+- The system prompt grows by one tool, one tag and one example: the fixed context is
+  now 1,804 tokens (prompt 947 + schemas 857), and the budget in
+  `tests/test_token_budget.py` went from 1,600 to 1,825. Each passage sent to the model is
+  cut near 1,200 characters, between words, so a number is never cut in half; the
+  validator checks against the full passage.
 - PDF extraction is the main quality risk (tables of the weekly report). Mitigation:
   tests on a stored copy of a real report check that the extracted rows keep each
   number next to its label.

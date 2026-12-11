@@ -21,8 +21,8 @@ EXAMPLES = re.findall(r"^User: (.+)$", SYSTEM_PROMPT, re.M)
 
 
 def test_dataset_loads_with_unique_ids():
-    assert len(QUESTIONS) == 30
-    assert len({q.id for q in QUESTIONS}) == 30
+    assert len(QUESTIONS) == 38               # 30 + 8 ERSE questions (ADR-005)
+    assert len({q.id for q in QUESTIONS}) == 38
 
 
 def test_expected_args_exist_on_the_tools():
