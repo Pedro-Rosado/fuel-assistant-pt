@@ -4,10 +4,13 @@ twice, so the user always gets a correct, if plain, answer."""
 
 from __future__ import annotations
 
+import re
+
 from agent.answer.evidence import Evidence
-from agent.answer.render import FinalAnswer, render
+from agent.answer.render import FinalAnswer, _place, render
 from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseSearchResult,
                                  StationDetails, WorthItResult)
+from agent.tools.text import fold
 
 FALLBACK_PASSAGES = 3          # ERSE passages quoted when no model answer passed the validator
 PASSAGE_CHARS = 280
@@ -17,7 +20,22 @@ def _lines(header: str, rows: list[str]) -> str:
     return header + "\n" + "\n".join(f"{i}. {r}" for i, r in enumerate(rows, start=1))
 
 
-def _template(ev: Evidence) -> str:
+def asked_services(question: str, offered: set[str]) -> list[str]:
+    """The DGEG services the question names ("com cafetaria" -> ["Cafetaria"]), among those
+    the stations offer. Whole words (a plural "s" allowed), accents and case ignored."""
+    q = fold(question or "")
+    return sorted(s for s in offered if re.search(rf"\b{re.escape(fold(s))}s?\b", q))
+
+
+def _with(services: list[str], wanted: list[str]) -> str:
+    """', com Cafetaria' or ', sem Cafetaria': the user asked, so every row answers."""
+    has = [w for w in wanted if w in services]
+    lacks = [w for w in wanted if w not in services]
+    parts = ([f"com {', '.join(has)}"] if has else []) + ([f"sem {', '.join(lacks)}"] if lacks else [])
+    return f", {'; '.join(parts)}" if parts else ""
+
+
+def _template(ev: Evidence, question: str = "") -> str:
     """Build tagged text from the most useful result, so it reuses the renderer."""
     if ev.ambiguous:
         return "TYPE: clarification\nEncontrei várias possibilidades. Qual delas querias dizer?"
@@ -44,19 +62,24 @@ def _template(ev: Evidence) -> str:
                 f"Em comparação com o posto mais próximo, {{station:{ref}}}:", rows)
 
         if isinstance(result, CheapestOnRouteResult) and result.results:
+            # The header repeats what was searched (fuel, from, to), and every row says whether
+            # it has the services the user asked for (2026-12-11: "com cafetaria" went unanswered)
+            wanted = asked_services(question, {x for s in result.results for x in s.services})
             rows = []
             for s in result.results:
                 detour = f", {{detour:{s.station_id}}}" if s.detour_km is not None else ""
                 rows.append(f"{{station:{s.station_id}}}: {{price:{s.station_id}:{s.fuel_id}}}, "
-                            f"{{distance:{s.station_id}}}{detour}")
+                            f"{{distance:{s.station_id}}}{detour}{_with(s.services, wanted)}")
             return "TYPE: answer\n" + _lines(
-                f"Os postos mais baratos a caminho de {result.destination.label}:", rows)
+                f"Os postos mais baratos de {result.fuel_name or 'combustível'} no percurso de "
+                f"{_place(result.origin.label)} a {_place(result.destination.label)}:", rows)
 
         if isinstance(result, CheapestNearbyResult) and result.results:
             rows = [f"{{station:{s.station_id}}}: {{price:{s.station_id}:{s.fuel_id}}}, "
                     f"{{distance:{s.station_id}}}" for s in result.results]
             what = "mais perto de" if result.order == "distance" else "mais baratos perto de"
-            return "TYPE: answer\n" + _lines(f"Os postos {what} {result.location.label}:", rows)
+            fuel = f" com {result.fuel_name}" if result.fuel_name else ""
+            return "TYPE: answer\n" + _lines(f"Os postos{fuel} {what} {_place(result.location.label)}:", rows)
 
         if isinstance(result, StationDetails):
             sid = result.station_id
@@ -67,7 +90,9 @@ def _template(ev: Evidence) -> str:
     return "TYPE: unavailable\nNão encontrei dados para responder a esta pergunta."
 
 
-def fallback(ev: Evidence) -> FinalAnswer:
-    final = render(_template(ev), ev)
+def fallback(ev: Evidence, question: str = "") -> FinalAnswer:
+    """The answer from the tool results alone. `question` lets it answer what was asked for
+    besides the price (the services: "com cafetaria")."""
+    final = render(_template(ev, question), ev)
     final.used_fallback = True
     return final
