@@ -9,8 +9,9 @@ from agent.agent_tools import AGENT_TOOLS
 from agent.prompts import SYSTEM_PROMPT
 from agent.token_budget import tokens
 
-FIXED_BUDGET = 1825          # 2026-12-10: 2,073 -> 1,494 (prompt 765 + schemas 729) after the cut
+FIXED_BUDGET = 1860          # 2026-12-10: 2,073 -> 1,494 (prompt 765 + schemas 729) after the cut
                              # 2026-12-11: 1,804 (prompt 947 + schemas 857) with search_erse and {doc} (ADR-005)
+                             # 2026-12-11: 1,843 (prompt 947 + schemas 896) with sort_by="distance" (nearest first)
 
 
 def test_fixed_context_stays_within_budget():

@@ -92,6 +92,17 @@ questions:
           args: {find_cheapest_nearby: {place: "Parque das Nações", fuel: gasoleo_simples}}
           tags: [station, price]
 
+  - id: near-08
+    category: near
+    turns:
+      - ask: "quais s?o as bombas mais perto do Alegro de Setúbal?"   # nearest, not cheapest
+        expect:
+          type: answer
+          tools: [find_cheapest_nearby]
+          args: {find_cheapest_nearby: {place: Alegro, sort_by: distance}}
+          tags: [station, distance]
+    judge_note: "The user asked for the NEAREST stations: a good answer lists them nearest first and does not present them as the cheapest."
+
   # --- Along a route -----------------------------------------------------------------
   - id: route-01
     category: route

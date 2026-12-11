@@ -140,7 +140,8 @@ def test_nearby_returns_compact_ids_and_fills_evidence(ctx):
     reply = run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 10)
     assert reply["status"] == "ok"
     assert reply["fuel_id"] == 2101
-    first = reply["cheapest"][0]
+    assert reply["sorted_by"] == "price"
+    first = reply["stations"][0]
     assert set(first) == {"station_id", "name", "price_eur", "distance_km"}     # compact
     # The validator can now accept tags about these stations
     assert first["station_id"] in ctx.evidence.stations
@@ -219,3 +220,34 @@ def test_unexpected_errors_become_unavailable(ctx, monkeypatch):
     reply = run_cheapest_nearby(ctx, "Matosinhos", "gasoleo_simples", 5)
     assert reply["status"] == "unavailable"
     assert ctx.evidence.unavailable                           # TYPE: unavailable becomes valid
+
+
+# -----------------------------------------------------------------------------
+# "Os postos mais perto": nearest first (no database: search and geocoding faked)
+# -----------------------------------------------------------------------------
+@pytest.mark.parametrize("asked, used", [("distance", "distance"), ("price", "price"), ("nearest", "price")])
+def test_sort_by_reaches_the_search_and_the_model_is_told(monkeypatch, asked, used):
+    import agent.agent_tools as agent_tools
+    from datetime import datetime, timezone
+    from agent.tools.schemas import CheapestNearbyResult, GeocodeResult
+
+    place = Location(label="CoimbraShopping", lat=40.21, lon=-8.41, source="nominatim")
+    seen = {}
+
+    def fake_search(conn, location, fid, radius_km, client, order):
+        seen["order"] = order
+        return CheapestNearbyResult(location=location, fuel_id=fid, fuel_name="Diesel", unit="litre",
+                                    radius_km=radius_km, source="dgeg_live", order=order,
+                                    fetched_at=datetime(2026, 12, 11, tzinfo=timezone.utc), n_stations=0,
+                                    average_price_eur=None, results=[], nearest=None)
+
+    monkeypatch.setattr(agent_tools, "_resolve", lambda ctx, p: GeocodeResult(status="found", query=p, location=place))
+    monkeypatch.setattr(agent_tools, "cheapest_nearby", fake_search)
+    run_cheapest_nearby(AgentContext(conn=None), "CoimbraShopping", "diesel", 5, asked)
+    assert seen["order"] == used                       # an unknown value falls back to price
+
+
+def test_the_sort_by_argument_is_offered_to_the_model():
+    params = convert_to_openai_tool(AGENT_TOOLS[0])["function"]["parameters"]["properties"]
+    assert params["sort_by"]["enum"] == ["price", "distance"]
+    assert params["sort_by"]["default"] == "price"

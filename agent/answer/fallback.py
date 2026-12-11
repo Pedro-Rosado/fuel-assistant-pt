@@ -55,8 +55,8 @@ def _template(ev: Evidence) -> str:
         if isinstance(result, CheapestNearbyResult) and result.results:
             rows = [f"{{station:{s.station_id}}}: {{price:{s.station_id}:{s.fuel_id}}}, "
                     f"{{distance:{s.station_id}}}" for s in result.results]
-            return "TYPE: answer\n" + _lines(
-                f"Os postos mais baratos perto de {result.location.label}:", rows)
+            what = "mais perto de" if result.order == "distance" else "mais baratos perto de"
+            return "TYPE: answer\n" + _lines(f"Os postos {what} {result.location.label}:", rows)
 
         if isinstance(result, StationDetails):
             sid = result.station_id

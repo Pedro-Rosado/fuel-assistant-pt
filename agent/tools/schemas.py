@@ -82,7 +82,7 @@ class RankedStation(StationPrice):
 
 
 class CheapestNearbyResult(BaseModel):
-    """The cheapest stations for one fuel within a radius of a point."""
+    """The cheapest (or the nearest) stations for one fuel within a radius of a point."""
 
     location: Location
     fuel_id: int
@@ -93,7 +93,8 @@ class CheapestNearbyResult(BaseModel):
     fetched_at: datetime
     n_stations: int                             # stations in the radius selling this fuel
     average_price_eur: Decimal | None           # simple mean in the radius (3 decimals)
-    results: list[RankedStation]                # cheapest first, at most `limit`
+    order: Literal["price", "distance"] = "price"   # how `results` are sorted
+    results: list[RankedStation]                # cheapest first (or nearest first), at most `limit`
     nearest: RankedStation | None               # reference for "is it worth it?" (ADR-002)
     attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"
 

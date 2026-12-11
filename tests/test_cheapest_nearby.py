@@ -70,6 +70,17 @@ def test_ranks_by_price_inside_the_radius(conn):
     assert len(fake.requests) == 1                                     # one DGEG request
 
 
+def test_nearest_first_when_the_user_asks_for_the_nearest(conn):
+    """ "quais são as bombas mais perto do CoimbraShopping?" (asked in production, 2026-12-11):
+    the nearest first, not the cheapest. Each keeps its rank by price."""
+    result = cheapest_nearby(conn, POINT, 2101, radius_km=5, client=DgegClient(httpx.MockTransport(FakeDgeg())),
+                             order="distance")
+    assert [r.station_id for r in result.results] == [1, 2]          # station 1 is nearer, 2 is cheaper
+    assert [r.rank for r in result.results] == [2, 1]                # rank is still by price
+    assert result.order == "distance"
+    assert result.nearest.station_id == 1
+
+
 def test_nearest_station_is_the_reference(conn):
     result = cheapest_nearby(conn, POINT, 2101, client=DgegClient(httpx.MockTransport(FakeDgeg())))
     assert result.nearest.station_id == 1

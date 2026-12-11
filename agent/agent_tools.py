@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import psycopg
@@ -200,26 +200,32 @@ def _safe(fn):
 # Plain functions (tested directly) ...
 # -----------------------------------------------------------------------------
 @_safe
-def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float) -> dict[str, Any]:
+def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float,
+                        sort_by: str = "price") -> dict[str, Any]:
     fid = fuel_id(fuel)
     if fid is None:
         return _bad_fuel(fuel)
+    order = "distance" if sort_by == "distance" else "price"     # anything else: the default
     located = _resolve(ctx, place)
     if located.status != "found":
         return _not_found_reply(located)
-    result = cheapest_nearby(ctx.conn, located.location, fid, radius_km=radius_km, client=ctx.dgeg)
+    result = cheapest_nearby(ctx.conn, located.location, fid, radius_km=radius_km, client=ctx.dgeg,
+                             order=order)
     ctx.evidence.add(result)
     ctx.last_nearby = result
     if not result.results:
         return {"status": "no_stations", "place": located.location.label, "radius_km": result.radius_km,
                 "next": "Say none were found and offer a larger radius (call again with radius_km up to 50)."}
-    return {
+    reply = {
         "status": "ok", "place": located.location.label, "fuel_id": fid, "fuel": result.fuel_name,
-        "radius_km": result.radius_km, "stations_in_radius": result.n_stations,
-        "cheapest": [{"station_id": s.station_id, "name": s.station_name, "price_eur": str(s.price_eur),
+        "radius_km": result.radius_km, "stations_in_radius": result.n_stations, "sorted_by": order,
+        "stations": [{"station_id": s.station_id, "name": s.station_name, "price_eur": str(s.price_eur),
                       "distance_km": s.distance_km} for s in result.results],
         "nearest_station_id": result.nearest.station_id if result.nearest else None,
     }
+    if order == "distance":   # the user asked for the nearest: say so, and give each distance
+        reply["next"] = "These are the nearest first. Give each one's {distance:ID} and {price:ID:FUEL_ID}."
+    return reply
 
 
 @_safe
@@ -370,15 +376,16 @@ def run_search_erse(ctx: AgentContext, question: str) -> dict[str, Any]:
 # -----------------------------------------------------------------------------
 @tool(parse_docstring=True)
 def find_cheapest_nearby(runtime: ToolRuntime[AgentContext], place: str, fuel: str = "gasóleo",
-                         radius_km: float = 5.0) -> dict[str, Any]:
-    """Cheapest stations selling a fuel near a place in mainland Portugal.
+                         radius_km: float = 5.0, sort_by: Literal["price", "distance"] = "price") -> dict[str, Any]:
+    """Stations selling a fuel near a place in mainland Portugal, cheapest first.
 
     Args:
         place: the place named, e.g. "NorteShopping", "4450-123"; "here" for "perto de mim".
-        fuel: as the user said it, e.g. "gasóleo", "gasolina 95", "gasolina 98", "GPL".
+        fuel: as the user said it, e.g. "gasóleo", "gasolina 95", "GPL".
         radius_km: search radius in km (default 5, max 50).
+        sort_by: "distance" if the user wants the nearest ("mais perto").
     """
-    return run_cheapest_nearby(runtime.context, place, fuel, radius_km)
+    return run_cheapest_nearby(runtime.context, place, fuel, radius_km, sort_by)
 
 
 @tool(parse_docstring=True)
