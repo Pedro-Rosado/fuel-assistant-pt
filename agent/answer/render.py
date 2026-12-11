@@ -35,13 +35,20 @@ class FinalAnswer:
 # ----------------------------------------------------------------------------
 # One formatter per tag
 # ----------------------------------------------------------------------------
-def _station(ev: Evidence, sid: int) -> str:
-    s = ev.stations[sid]
+def station_name(ev: Evidence, sid: int) -> str:
+    """The station as people know it: its DGEG name, plus the brand when the name lacks it.
+    DGEG names some stations after the company that runs them: "Anibal Antunes Bandeira,LDA"
+    is the Galp everybody in Coimbra knows, so it becomes "Anibal Antunes Bandeira,LDA (GALP)"."""
+    s = ev.stations.get(sid, {})
     name = (s.get("name") or f"posto {sid}").strip()
     brand = (s.get("brand") or "").strip()
     if brand and brand.lower() not in name.lower() and brand.lower() != "genérico":
         name = f"{name} ({brand})"
-    return f"**{name}**"
+    return name
+
+
+def _station(ev: Evidence, sid: int) -> str:
+    return f"**{station_name(ev, sid)}**"
 
 
 def _price(fact: PriceFact) -> str:

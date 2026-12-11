@@ -11,6 +11,7 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 from agent.answer.evidence import Evidence
+from agent.answer.render import station_name
 from agent.answer.validate import TAG
 
 MAX_POINTS = 10                   # the fallback lists every station found; a map needs few
@@ -58,7 +59,7 @@ def map_points(model_text: str | None, ev: Evidence) -> list[MapPoint]:
         if station.get("lat") is None or station.get("lon") is None:
             continue                                      # nothing to draw
         fact = next((ev.prices[(sid, f)] for f in fuels if (sid, f) in ev.prices), None)
-        points.append(MapPoint(station_id=sid, name=station.get("name") or f"posto {sid}",
+        points.append(MapPoint(station_id=sid, name=station_name(ev, sid),   # with the brand, as in the text
                                lat=station["lat"], lon=station["lon"],
                                price_eur=str(fact.price_eur) if fact else None,
                                unit=fact.unit if fact else None))

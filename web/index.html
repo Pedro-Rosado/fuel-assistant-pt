@@ -226,13 +226,13 @@
   .stations button:active { background: var(--fill-2); }
   .rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--blue);
           color: #fff; font: 600 13px/1 var(--font-round); }
-  .stations li:first-child .rank { background: var(--green); }
+  .stations li.best .rank { background: var(--green); }
   .st-name { font-size: 15px; line-height: 1.25; font-weight: 500; }
   .st-name small { display: block; font-size: 12px; font-weight: 400; color: var(--green); margin-top: 1px; }
   .price { font-family: var(--font-round); font-variant-numeric: tabular-nums; white-space: nowrap;
            font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
   .price small { font-size: 12px; font-weight: 500; color: var(--label-2); margin-left: 2px; }
-  .stations li:first-child .price { color: var(--green); }
+  .stations li.best .price { color: var(--green); }
   .popup-price .price { font-size: 26px; }
 
   .options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -602,12 +602,22 @@ function select(id) {
   selected = id;
 }
 
+/** Index of the station that is really the cheapest of the list, or -1: green is earned,
+    not given to the first row (a "nearest first" answer starts with the nearest one). */
+function cheapestIndex(points) {
+  const priced = points.map((p, i) => [Number(p.price_eur), i]).filter(([v]) => Number.isFinite(v) && v > 0);
+  if (priced.length < 2) return -1;                 // one price: nothing to compare with
+  priced.sort((a, b) => a[0] - b[0]);
+  return priced[0][0] < priced[1][0] ? priced[0][1] : -1;   // a tie has no single cheapest
+}
+
 function showStations(points) {
   stationLayer.clearLayers(); markers.clear();
   if (!points.length) return;
+  const best = cheapestIndex(points);
   points.forEach((p, i) => {
-    const size = i === 0 ? 36 : 30;
-    const pin = L.divIcon({ className: "", html: `<div class="pin${i === 0 ? " best" : ""}">${i + 1}</div>`,
+    const size = i === best ? 36 : 30;
+    const pin = L.divIcon({ className: "", html: `<div class="pin${i === best ? " best" : ""}">${i + 1}</div>`,
                             iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
     const marker = L.marker([p.lat, p.lon], { icon: pin, title: p.name, zIndexOffset: (points.length - i) * 100,
                                               keyboard: true })
@@ -677,12 +687,14 @@ function showAnswer(reply) {
     const list = document.createElement("ol");
     list.className = "stations";
     list.setAttribute("aria-label", "Postos citados");
+    const best = cheapestIndex(reply.stations);
     reply.stations.forEach((p, i) => {
       const li = document.createElement("li");
+      if (i === best) li.className = "best";
       const b = document.createElement("button");
       b.type = "button";
       b.innerHTML = `<span class="rank">${i + 1}</span>` +
-        `<span class="st-name">${escapeHtml(p.name)}${i === 0 && p.price_eur ? "<small>O mais barato</small>" : ""}</span>` +
+        `<span class="st-name">${escapeHtml(p.name)}${i === best ? "<small>O mais barato</small>" : ""}</span>` +
         priceHtml(p);
       b.addEventListener("click", () => focusStation(p));
       li.appendChild(b); list.appendChild(li);

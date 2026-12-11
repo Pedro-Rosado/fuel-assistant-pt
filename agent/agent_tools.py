@@ -199,13 +199,35 @@ def _safe(fn):
 # -----------------------------------------------------------------------------
 # Plain functions (tested directly) ...
 # -----------------------------------------------------------------------------
+# "os postos mais perto" / "a bomba mais proxima" (accents folded) versus "o mais barato"
+_ASKS_NEAREST = re.compile(r"\bmais\s+(?:perto|proxim|chegad)")
+_ASKS_CHEAPEST = re.compile(r"barat|\bpreco|\bcusta|economic")
+
+
+def _order(sort_by: str | None, question: str) -> str:
+    """How to sort the stations: the user's own words win over the model's sort_by.
+
+    In production (2026-12-11) "da-me a bomba mais perto do CoimbraShopping" was searched
+    by price: the model left sort_by out, and the answer named the cheapest as the nearest.
+    Asking for the nearest and not for the cheapest means distance; the reverse means price;
+    both or neither leaves it to the model.
+    """
+    q = fold(question or "")
+    nearest, cheapest = bool(_ASKS_NEAREST.search(q)), bool(_ASKS_CHEAPEST.search(q))
+    if nearest and not cheapest:
+        return "distance"
+    if cheapest and not nearest:
+        return "price"
+    return "distance" if sort_by == "distance" else "price"
+
+
 @_safe
 def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_km: float,
                         sort_by: str = "price") -> dict[str, Any]:
     fid = fuel_id(fuel)
     if fid is None:
         return _bad_fuel(fuel)
-    order = "distance" if sort_by == "distance" else "price"     # anything else: the default
+    order = _order(sort_by, ctx.question)
     located = _resolve(ctx, place)
     if located.status != "found":
         return _not_found_reply(located)
