@@ -5,8 +5,9 @@ What is kept, and why only this:
                  (prices and distances replaced by placeholders, see render.memory_text).
                  The model understands the conversation but cannot copy an old price.
   * last_nearby  the last find_cheapest_nearby result: "compensa ir lá?" needs it.
-  * pending      the options of an unanswered clarification, with their coordinates:
-                 a click on "São Pedro (Tavira)" is resolved by code, not by the model.
+  * pending      the options of an unanswered clarification, with their coordinates
+                 (places) or their ids (stations): a click on "São Pedro (Tavira)" or on
+                 one of two same-named stations is resolved by code, not by the model.
   * places       the places already resolved in this conversation (newest first):
                  "e gasóleo?" searches São Pedro (Arganil) again without asking which.
 
@@ -27,8 +28,8 @@ from pydantic import BaseModel, Field
 
 from agent import config
 from agent.answer import Evidence
-from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location
-from agent.tools.text import place_key
+from agent.tools.schemas import CheapestNearbyResult, GeocodeResult, Location, StationSummary
+from agent.tools.text import place_key, station_labels
 
 
 # -----------------------------------------------------------------------------
@@ -39,12 +40,20 @@ class Turn(BaseModel):
     assistant: str                  # the answer as memory text: "TYPE: answer\nO mais barato é o X, a [preço]."
 
 
+class StationOption(BaseModel):
+    """One station button: its label and the station it stands for."""
+
+    label: str                      # "Aníbal Antunes Bandeira, Lda. (Taveiro, Coimbra)"
+    station: StationSummary
+
+
 class Pending(BaseModel):
-    """A clarification waiting for the user's choice."""
+    """A clarification waiting for the user's choice: places OR stations."""
 
     question: str                   # the question that was ambiguous: "gasolina perto de São Pedro"
-    query: str                      # the ambiguous place as the tool received it: "São Pedro"
-    options: list[Location]         # what the buttons showed, with coordinates
+    query: str                      # the ambiguous name as the tool received it: "São Pedro"
+    options: list[Location] = Field(default_factory=list)          # places, with coordinates
+    stations: list[StationOption] = Field(default_factory=list)    # stations, with their ids
 
 
 class ConversationState(BaseModel):
@@ -77,9 +86,15 @@ def record(state: ConversationState, question: str, answer_memory: str, ev: Evid
     if last_nearby is not None:          # a new search replaces the old; otherwise "lá" keeps its meaning
         state.last_nearby = last_nearby
     state.places = _remember_places(ev, state.places)
-    place = ev.pending_place
-    state.pending = (Pending(question=question, query=place.query or "", options=place.candidates)
-                     if place is not None else None)   # any other answer closes the open question
+    place, station = ev.pending_place, ev.pending_station
+    if place is not None:
+        state.pending = Pending(question=question, query=place.query or "", options=place.candidates)
+    elif station is not None:
+        labels = station_labels(station.candidates)       # the same labels the buttons showed
+        state.pending = Pending(question=question, query=station.query, stations=[
+            StationOption(label=label, station=s) for label, s in zip(labels, station.candidates)])
+    else:
+        state.pending = None                               # any other answer closes the open question
 
 
 def _remember_places(ev: Evidence, remembered: list[Location]) -> list[Location]:

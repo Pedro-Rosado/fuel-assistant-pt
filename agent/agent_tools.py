@@ -30,9 +30,10 @@ from agent.tools.cheapest_nearby import cheapest_nearby
 from agent.tools.cheapest_on_route import cheapest_on_route
 from agent.tools.erse_search import search_erse as erse_passages
 from agent.tools.geocode import geocode
-from agent.tools.schemas import CheapestNearbyResult, ErseChunk, GeocodeResult, Location
+from agent.tools.schemas import (CheapestNearbyResult, ErseChunk, FindStationResult, GeocodeResult, Location,
+                                 StationSummary)
 from agent.tools.stations import find_station, station_details
-from agent.tools.text import clean_place, fold, is_here, place_key
+from agent.tools.text import clean_place, fold, is_here, place_key, station_labels
 from agent.tools.worth_it import worth_it
 from ingestion.dgeg_client import DgegClient
 
@@ -115,9 +116,10 @@ class AgentContext:
     conn: psycopg.Connection
     question: str = ""                                   # the user's message: checks what the model claims they said
     evidence: Evidence = field(default_factory=Evidence)
-    shared_location: tuple[float, float] | None = None   # (lat, lon) from the browser / Telegram
+    shared_location: tuple[float, float] | None = None   # (lat, lon) shared by the browser
     last_nearby: CheapestNearbyResult | None = None      # what check_worth_it compares against
     known_places: list[Location] = field(default_factory=list)   # the user's click, then places of this conversation
+    chosen_station: StationSummary | None = None         # the station the user clicked among same-named ones
     dgeg: DgegClient | None = None                       # injectable clients (tests)
     http: httpx.Client | None = None
 
@@ -296,18 +298,23 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
     live_fuel = fuel_id(fuel) if fuel else None          # optional: refresh this fuel's price live
     if fuel and live_fuel is None:
         return _bad_fuel(fuel)
-    near: Location | None = None
-    if place:
-        located = _resolve(ctx, place)
-        if located.status != "found":
-            return _not_found_reply(located)
-        near = located.location
-    found = find_station(ctx.conn, _station_query(name, place), near=near)
+    if ctx.chosen_station is not None:
+        # The user clicked one of the options of the last question: that exact station, by id.
+        # Searching the name again would find the same look-alikes and ask again, in a loop.
+        found = FindStationResult(status="found", query=name, station=ctx.chosen_station)
+    else:
+        near: Location | None = None
+        if place:
+            located = _resolve(ctx, place)
+            if located.status != "found":
+                return _not_found_reply(located)
+            near = located.location
+        found = find_station(ctx.conn, _station_query(name, place), near=near)
     ctx.evidence.add(found)
     if found.status == "ambiguous":
         return {"status": "ambiguous", "what": "station",
-                "options": [f"{c.name} ({c.municipality})" for c in found.candidates],
-                "next": "Reply with TYPE: clarification and ask which station."}
+                "options": station_labels(found.candidates),
+                "next": "Reply with TYPE: clarification and ask which station; the app shows the options."}
     if found.status == "not_found":
         return {"status": "not_found", "what": "station",
                 "next": "Reply with TYPE: clarification: ask for the brand and the town."}

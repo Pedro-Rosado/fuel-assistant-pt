@@ -54,3 +54,51 @@ def clean_station(query: str) -> str:
     """'a bp da circunvalação' -> 'bp circunvalação'."""
     words = [w for w in re.split(r"\s+", query.strip(" ?!.,")) if w and w.lower() not in _STOPWORDS]
     return " ".join(words) or query.strip()
+
+
+# -----------------------------------------------------------------------------
+# Station options a person can tell apart
+# -----------------------------------------------------------------------------
+_STREET_CHARS = 40
+
+
+def _comparable(text: str | None) -> str:
+    """'Aníbal Antunes Bandeira, Lda.' and 'ANIBAL ANTUNES BANDEIRA,LDA' -> the same key."""
+    return re.sub(r"[^a-z0-9]+", "", fold(text or ""))
+
+
+def _street(address: str | None) -> str:
+    """'Rua da Estrada 12, Taveiro, 3045-000 Coimbra' -> 'Rua da Estrada 12'."""
+    first = " ".join((address or "").split(",")[0].split())
+    return first if len(first) <= _STREET_CHARS else first[: _STREET_CHARS - 1].rstrip() + "…"
+
+
+def station_labels(stations: list) -> list[str]:
+    """One button label per station: 'Name (Municipality)', plus the locality or the street
+    when two options share the municipality, so they never look the same.
+
+    DGEG has stations of one company with near-identical names in the same town
+    ("Aníbal Antunes Bandeira, Lda." and "Anibal Antunes Bandeira,LDA", both Coimbra):
+    "Name (Coimbra)" twice made the user unable to choose, and the click was useless.
+    """
+    def name(s) -> str:
+        return " ".join((s.name or "Posto").split())
+
+    towns = [_comparable(s.municipality) for s in stations]
+    labels = []
+    for s, town in zip(stations, towns):
+        if towns.count(town) == 1 or not s.municipality:
+            labels.append(f"{name(s)} ({s.municipality})" if s.municipality else name(s))
+            continue
+        locality = s.locality if s.locality and _comparable(s.locality) != town else None
+        detail = locality or _street(s.address) or None
+        labels.append(f"{name(s)} ({detail}, {s.municipality})" if detail else f"{name(s)} ({s.municipality})")
+
+    # Last resort: still equal (same name, same street) -> number them
+    seen: dict[str, int] = {}
+    unique = []
+    for label in labels:
+        key = _comparable(label)
+        seen[key] = seen.get(key, 0) + 1
+        unique.append(label if seen[key] == 1 else f"{label} ({seen[key]})")
+    return unique

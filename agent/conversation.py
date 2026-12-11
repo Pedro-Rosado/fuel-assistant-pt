@@ -39,15 +39,17 @@ class ConversationReply:
     stations: list[MapPoint] = field(default_factory=list)   # the cited stations, for a map
 
 
-def match_choice(pending: memory.Pending | None, message: str) -> Location | None:
-    """The option the message picks: its exact label (a button) or its number ("2")."""
+def match_choice(pending: memory.Pending | None, message: str) -> Location | memory.StationOption | None:
+    """The option the message picks: its exact label (a button) or its number ("2").
+    A place option is a Location; a station option is a StationOption."""
     if pending is None:
         return None
+    options: list = pending.options or pending.stations
     text = fold(message).strip(" .!?")
     if text.isdigit():
         index = int(text) - 1
-        return pending.options[index] if 0 <= index < len(pending.options) else None
-    return next((o for o in pending.options if fold(o.label) == text), None)
+        return options[index] if 0 <= index < len(options) else None
+    return next((o for o in options if fold(o.label).strip(" .!?") == text), None)
 
 
 def _from_cache(conn: psycopg.Connection, key: str, ctx: AgentContext) -> AssistantReply | None:
@@ -106,7 +108,10 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     chosen = match_choice(state.pending, message)
     if chosen is not None:
         question = f"{state.pending.question} — {chosen.label}"     # "gasolina perto de São Pedro — São Pedro (Tavira)"
-        ctx.known_places.insert(0, chosen)              # the click wins over everything remembered
+        if isinstance(chosen, memory.StationOption):
+            ctx.chosen_station = chosen.station         # get_station_info uses it: no new search
+        else:
+            ctx.known_places.insert(0, chosen)          # the click wins over everything remembered
 
     # 2. A first question (no turns, no click) may have been asked by someone else already.
     first = use_cache and not state.turns and chosen is None

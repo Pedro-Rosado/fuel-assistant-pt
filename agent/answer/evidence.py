@@ -14,6 +14,7 @@ from datetime import datetime
 from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseChunk, ErseSearchResult,
                                  FindStationResult, GeocodeResult, LivePricesResult, StationDetails,
                                  WorthItOption, WorthItResult)
+from agent.tools.text import station_labels
 
 
 @dataclass
@@ -55,6 +56,7 @@ class Evidence:
     # Signals for the response type and the fallback
     ambiguous: list[str] = field(default_factory=list)               # options to offer
     pending_place: GeocodeResult | None = None                       # ambiguous place, with coordinates
+    pending_station: FindStationResult | None = None                 # ambiguous station, with ids
     missing_input: bool = False                                      # e.g. no location at all
     unavailable: list[str] = field(default_factory=list)             # why data is missing
     used_osm: bool = False
@@ -93,7 +95,8 @@ class Evidence:
 
         elif isinstance(result, FindStationResult):
             if result.status == "ambiguous":
-                self.ambiguous = [f"{c.name} ({c.municipality})" for c in result.candidates]
+                self.ambiguous = station_labels(result.candidates)
+                self.pending_station = result                        # memory: the click is resolved by code
             elif result.status == "not_found":
                 self.missing_input = True
             for s in ([result.station] if result.station else []) + result.candidates:
