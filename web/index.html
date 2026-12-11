@@ -2,172 +2,390 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Combustível mais barato · Assistente de preços</title>
-<meta name="description" content="Pergunta onde está o combustível mais barato em Portugal continental. Preços da DGEG, respostas verificadas.">
+<meta name="description" content="Pergunta onde está o combustível mais barato em Portugal continental. Preços oficiais da DGEG, respostas verificadas.">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23007AFF'/%3E%3Cpath d='M20 50V18a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v32M17 50h26M25 22h10v8H25zM40 28h3a3 3 0 0 1 3 3v11a2.5 2.5 0 0 0 5 0V25l-5-5' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<!-- Inter only where the system font is not SF Pro (Windows, Android, Linux) -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css">
 <style>
   /* ---------------------------------------------------------------------------
-     Design: Portuguese road signage. Motorway-sign blue for actions, asphalt for
-     text, lane-marking yellow only for prices. The one memorable element is the
-     price panel, styled after the price totem at the entrance of a station.
+     Design: Apple Human Interface Guidelines, in the idiom of Apple Maps.
+     The map fills the screen; the conversation lives on a translucent panel
+     floating over it (a sidebar on large screens, a draggable sheet on phones).
+     System colours: blue for actions, green only for the cheapest station,
+     red only for errors. Prices in SF Pro Rounded with tabular figures.
      --------------------------------------------------------------------------- */
   :root {
-    --sign-blue: #0B4DA2;
-    --sign-blue-dark: #083A7A;
-    --asphalt: #22272E;
-    --lane-yellow: #F5C400;
-    --surface: #F4F6F8;
-    --white: #FFFFFF;
-    --muted: #5B6672;
-    --line: #DCE1E6;
-    --danger: #B42318;
-    --radius: 10px;
-    --font: "Barlow", system-ui, sans-serif;
-    --font-num: "Barlow Condensed", "Barlow", system-ui, sans-serif;
+    color-scheme: light dark;
+    --blue: #007AFF;
+    --green: #34C759;
+    --orange: #FF9500;
+    --purple: #AF52DE;
+    --indigo: #5856D6;
+    --red: #FF3B30;
+    --label: #1D1D1F;
+    --label-2: rgba(60, 60, 67, 0.62);       /* secondaryLabel */
+    --label-3: rgba(60, 60, 67, 0.36);       /* tertiaryLabel */
+    --fill: rgba(120, 120, 128, 0.12);       /* tertiarySystemFill */
+    --fill-2: rgba(120, 120, 128, 0.2);
+    --separator: rgba(60, 60, 67, 0.16);
+    --grouped: rgba(255, 255, 255, 0.78);    /* a card on the panel */
+    --material: rgba(246, 246, 248, 0.74);   /* the panel: "regular material" */
+    --bubble-bot: rgba(120, 120, 128, 0.12);
+    --shadow: 0 10px 40px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+    --font-round: ui-rounded, "SF Pro Rounded", -apple-system, "Inter", system-ui, sans-serif;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);  /* the iOS sheet curve */
+    --panel-w: 400px;
+    --gap: 16px;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blue: #0A84FF;
+      --green: #30D158;
+      --orange: #FF9F0A;
+      --purple: #BF5AF2;
+      --indigo: #5E5CE6;
+      --red: #FF453A;
+      --label: #F5F5F7;
+      --label-2: rgba(235, 235, 245, 0.62);
+      --label-3: rgba(235, 235, 245, 0.32);
+      --fill: rgba(118, 118, 128, 0.24);
+      --fill-2: rgba(118, 118, 128, 0.32);
+      --separator: rgba(84, 84, 88, 0.6);
+      --grouped: rgba(44, 44, 46, 0.72);
+      --material: rgba(28, 28, 30, 0.74);
+      --bubble-bot: rgba(118, 118, 128, 0.24);
+      --shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+  }
+
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    font-family: var(--font); font-size: 16px; line-height: 1.5;
-    color: var(--asphalt); background: var(--surface);
-    display: grid; grid-template-columns: minmax(340px, 460px) 1fr; grid-template-rows: 100%;
+    font-family: var(--font); font-size: 17px; line-height: 1.41; letter-spacing: -0.012em;
+    color: var(--label); background: #E5E5EA; overflow: hidden;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+  }
+  button { font: inherit; color: inherit; }
+  svg.i { width: 1em; height: 1em; display: block; flex: none; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 2px; border-radius: 8px; }
+
+  /* ---------- The map, full screen ---------- */
+  #map { position: fixed; inset: 0; background: #E9E6DF; }
+  @media (prefers-color-scheme: dark) { #map { background: #1B1B1D; } }
+  .leaflet-container { font-family: var(--font); }
+
+  .glass {
+    background: var(--material);
+    -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+    box-shadow: var(--shadow);
   }
 
-  /* ---------- Chat column ---------- */
-  .chat { display: flex; flex-direction: column; min-height: 0; background: var(--white);
-          border-right: 1px solid var(--line); }
-  header { padding: 20px 24px 16px; border-bottom: 1px solid var(--line); }
-  h1 { margin: 0; font-size: 1.375rem; line-height: 1.2; font-weight: 600; }
-  .sub { margin: 4px 0 0; color: var(--muted); font-size: 0.9375rem; }
-  .status { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
-            font-size: 0.8125rem; color: var(--muted); }
-  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
-  .status[data-state="ready"]::before { background: #2E8540; }
-  .status[data-state="waking"]::before { background: var(--lane-yellow); }
-  .status[data-state="down"]::before { background: var(--danger); }
+  /* Map buttons: a floating glass group, like Apple Maps */
+  .map-controls { position: fixed; top: var(--gap); right: var(--gap); z-index: 500;
+                  display: flex; flex-direction: column; gap: 10px; }
+  .control-group { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; }
+  .control-group button { width: 44px; height: 44px; border: 0; background: transparent; cursor: pointer;
+                          display: grid; place-items: center; font-size: 20px; color: var(--label); }
+  .control-group button + button { border-top: 0.5px solid var(--separator); }
+  @media (hover: hover) { .control-group button:hover { background: var(--fill); } }
+  .control-group button[aria-pressed="true"] { color: var(--blue); }
 
-  .messages { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-  .msg { max-width: 92%; padding: 10px 14px; border-radius: var(--radius); overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; background: var(--sign-blue); color: var(--white); }
-  .msg.bot { align-self: flex-start; background: var(--surface); }
-  .msg.bot em { color: var(--muted); font-style: normal; font-size: 0.875rem; }   /* the sources line */
-  .msg.error { align-self: flex-start; background: #FDECEA; color: var(--danger); }
-  .msg.pending { color: var(--muted); }
-
-  .intro p { margin: 0 0 10px; }
-  .examples { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip, .option {
-    font: inherit; font-size: 0.9375rem; cursor: pointer; border-radius: 999px;
-    padding: 6px 12px; border: 1px solid var(--sign-blue); color: var(--sign-blue); background: var(--white);
+  .leaflet-control-attribution {
+    font-size: 10px !important; background: var(--material) !important; color: var(--label-2) !important;
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    border-radius: 6px 0 0 0; padding: 1px 6px !important;
   }
-  .chip:hover, .option:hover { background: #EAF1FB; }
+  .leaflet-control-attribution a { color: inherit !important; }
+
+  /* Pins: a numbered circle; the cheapest is green */
+  .pin { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+         background: var(--blue); color: #fff; font: 600 14px/1 var(--font-round);
+         border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+         transition: transform 0.25s var(--ease); }
+  .pin.best { background: var(--green); width: 36px; height: 36px; font-size: 16px; }
+  .pin.selected { transform: scale(1.22); }
+  .you { width: 22px; height: 22px; border-radius: 50%; background: #007AFF; border: 3px solid #fff;
+         box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); position: relative; }
+  .you::after { content: ""; position: absolute; inset: -14px; border-radius: 50%;
+                background: rgba(0, 122, 255, 0.22); animation: halo 2.4s ease-out infinite; z-index: -1; }
+  @keyframes halo { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+
+  .leaflet-popup-content-wrapper { border-radius: 16px; background: var(--material); color: var(--label);
+    -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+    box-shadow: var(--shadow); }
+  .leaflet-popup-tip { background: var(--material); }
+  .leaflet-popup-content { margin: 14px 16px; min-width: 190px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--label-2); top: 6px; right: 6px; }
+  .popup-name { font-weight: 600; font-size: 15px; line-height: 1.3; margin-right: 14px; }
+  .popup-price { margin: 6px 0 12px; }
+  .directions { display: flex; align-items: center; justify-content: center; gap: 6px; height: 36px;
+                border-radius: 10px; background: var(--blue); color: #fff !important; text-decoration: none;
+                font-weight: 600; font-size: 15px; }
+  .directions svg { font-size: 15px; }
+
+  /* ---------- The panel ---------- */
+  .panel { position: fixed; z-index: 600; left: var(--gap); top: var(--gap); bottom: var(--gap);
+           width: var(--panel-w); border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; }
+  .grabber { display: none; }
+
+  .bar { display: flex; align-items: center; gap: 10px; padding: 14px 14px 10px 18px; }
+  .app-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--blue); color: #fff;
+              display: grid; place-items: center; font-size: 18px; flex: none; }
+  .bar-title { flex: 1; min-width: 0; }
+  .bar-title strong { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+  .status { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--label-2); line-height: 1.3; }
+  .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--label-3); }
+  .status[data-state="ready"]::before { background: var(--green); }
+  .status[data-state="waking"]::before { background: var(--orange); animation: blink 1.2s ease-in-out infinite; }
+  .status[data-state="down"]::before { background: var(--red); }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--fill); color: var(--blue);
+              display: grid; place-items: center; font-size: 18px; cursor: pointer; flex: none; }
+  @media (hover: hover) { .icon-btn:hover { background: var(--fill-2); } }
+
+  .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px 18px;
+            scroll-behavior: smooth; }
+
+  /* Welcome */
+  .welcome h1 { font-family: var(--font-display); font-size: 30px; line-height: 1.12; font-weight: 700;
+                letter-spacing: -0.028em; margin: 10px 0 8px; }
+  .welcome .lede { margin: 0 0 22px; color: var(--label-2); font-size: 16px; line-height: 1.45; }
+  .section-title { font-size: 15px; font-weight: 600; margin: 0 0 8px 4px; letter-spacing: -0.01em; }
+  .list { background: var(--grouped); border-radius: 14px; overflow: hidden; margin: 0 0 22px; padding: 0; list-style: none; }
+  .list li + li .row-btn::before { content: ""; position: absolute; top: 0; left: 58px; right: 0;
+                                   border-top: 0.5px solid var(--separator); }
+  .row-btn { position: relative; width: 100%; display: grid; grid-template-columns: 30px 1fr 14px; align-items: center;
+             gap: 14px; padding: 11px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+  @media (hover: hover) { .row-btn:hover { background: var(--fill); } }
+  .row-btn:active { background: var(--fill-2); }
+  .tile { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 17px; }
+  .row-text strong { display: block; font-size: 16px; font-weight: 500; line-height: 1.25; }
+  .row-text span { display: block; font-size: 14px; color: var(--label-2); line-height: 1.3; margin-top: 1px; }
+  .chev { color: var(--label-3); font-size: 13px; }
+  .footnote { font-size: 13px; color: var(--label-2); line-height: 1.45; margin: 0 4px; }
+  .footnote a { color: var(--blue); text-decoration: none; }
+
+  /* Conversation */
+  .thread { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+  .msg { max-width: 88%; padding: 9px 14px; border-radius: 20px; overflow-wrap: anywhere;
+         animation: rise 0.35s var(--ease) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+  .msg.user { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 6px; }
+  .msg.bot { align-self: flex-start; background: var(--bubble-bot); border-bottom-left-radius: 6px; max-width: 100%; }
+  .msg.bot p { margin: 0; }
+  .msg.bot p + p { margin-top: 8px; }
+  .msg.error { align-self: flex-start; background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+  .msg a.ref { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; margin: 0 1px;
+               border-radius: 9px; background: var(--fill-2); color: var(--blue); font: 600 11px/1 var(--font-round);
+               text-decoration: none; vertical-align: 2px; }
+
+  .typing { display: flex; gap: 5px; padding: 14px 16px; }
+  .typing i { width: 8px; height: 8px; border-radius: 50%; background: var(--label-3); animation: dot 1.4s infinite; }
+  .typing i:nth-child(2) { animation-delay: 0.18s; }
+  .typing i:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes dot { 0%, 60%, 100% { transform: none; opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
+  .wait-note { align-self: flex-start; font-size: 13px; color: var(--label-2); margin: -4px 0 0 6px; }
+
+  /* Stations of an answer: an inset grouped list, numbered like the pins */
+  .stations { list-style: none; margin: 10px -6px 2px; padding: 0; background: var(--grouped); border-radius: 14px; overflow: hidden; }
+  .stations li + li button::before { content: ""; position: absolute; top: 0; left: 46px; right: 0;
+                                     border-top: 0.5px solid var(--separator); }
+  .stations button { position: relative; width: 100%; display: grid; grid-template-columns: 24px 1fr auto;
+                     align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: transparent;
+                     text-align: left; cursor: pointer; }
+  @media (hover: hover) { .stations button:hover { background: var(--fill); } }
+  .stations button:active { background: var(--fill-2); }
+  .rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--blue);
+          color: #fff; font: 600 13px/1 var(--font-round); }
+  .stations li:first-child .rank { background: var(--green); }
+  .st-name { font-size: 15px; line-height: 1.25; font-weight: 500; }
+  .st-name small { display: block; font-size: 12px; font-weight: 400; color: var(--green); margin-top: 1px; }
+  .price { font-family: var(--font-round); font-variant-numeric: tabular-nums; white-space: nowrap;
+           font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .price small { font-size: 12px; font-weight: 500; color: var(--label-2); margin-left: 2px; }
+  .stations li:first-child .price { color: var(--green); }
+  .popup-price .price { font-size: 26px; }
+
   .options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .option { border: 0; border-radius: 999px; padding: 7px 14px; font-size: 15px; font-weight: 500; cursor: pointer;
+            background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue); }
+  @media (hover: hover) { .option:hover { background: color-mix(in srgb, var(--blue) 22%, transparent); } }
 
-  /* Stations of an answer: ranked, numbered like the markers on the map */
-  .stations { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-  .stations li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 10px;
-                 padding: 6px 8px; background: var(--white); border-radius: 8px; cursor: pointer; }
-  .stations li:hover { outline: 1px solid var(--line); }
-  .rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-          background: var(--sign-blue); color: var(--white); font-size: 0.8125rem; font-weight: 600; }
-  .stations .name { font-size: 0.9375rem; line-height: 1.25; }
+  .sources { margin-top: 10px; padding-top: 8px; border-top: 0.5px solid var(--separator);
+             font-size: 12px; line-height: 1.4; color: var(--label-2); }
+  .sources p + p, .sources ul { margin-top: 6px; }
+  .sources ul { list-style: none; padding: 0; margin-bottom: 0; display: grid; gap: 4px; }
+  .sources a { color: var(--blue); text-decoration: none; display: inline-flex; gap: 6px; align-items: baseline; }
+  .sources a b { font: 600 11px/1 var(--font-round); background: var(--fill-2); border-radius: 8px; padding: 3px 5px; }
+  .sources .stale { color: var(--orange); }
 
-  /* The signature: a price totem panel */
-  .price { font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap;
-           background: var(--asphalt); color: var(--lane-yellow); border-radius: 6px;
-           padding: 2px 8px; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.02em; }
-  .price small { font-size: 0.75rem; color: #E8E3C8; margin-left: 2px; font-weight: 500; }
+  /* Composer: a capsule field with the location toggle and the send button */
+  .composer { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 0.5px solid var(--separator); }
+  .field { display: flex; align-items: flex-end; gap: 6px; background: var(--grouped); border-radius: 22px;
+           padding: 4px; border: 0.5px solid var(--separator); }
+  .field:focus-within { border-color: color-mix(in srgb, var(--blue) 60%, transparent); }
+  .field textarea { flex: 1; resize: none; border: 0; background: transparent; outline: none; color: var(--label);
+                    font: inherit; font-size: 16px; line-height: 1.35; padding: 8px 4px; min-height: 36px; max-height: 132px; }
+  .field textarea::placeholder { color: var(--label-3); }
+  .round { width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
+           cursor: pointer; flex: none; font-size: 18px; background: transparent; color: var(--label-2); }
+  @media (hover: hover) { .round:hover { background: var(--fill); } }
+  .round[aria-pressed="true"] { color: var(--blue); }
+  .send { background: var(--blue); color: #fff; font-size: 17px; transition: background 0.2s, transform 0.2s var(--ease); }
+  .send:hover { background: var(--blue); filter: brightness(1.08); }
+  .send:disabled { background: var(--fill-2); color: var(--label-3); cursor: default; filter: none; }
+  .send:not(:disabled):active { transform: scale(0.92); }
+  .hint { margin: 7px 6px 0; font-size: 12px; color: var(--label-2); min-height: 16px; }
 
-  /* ---------- Composer ---------- */
-  form { border-top: 1px solid var(--line); padding: 12px 16px 16px; display: grid; gap: 8px; }
-  .row { display: flex; gap: 8px; align-items: flex-end; }
-  textarea { flex: 1; resize: none; font: inherit; padding: 10px 12px; border-radius: var(--radius);
-             border: 1px solid var(--line); min-height: 44px; max-height: 140px; color: var(--asphalt); }
-  textarea:focus { border-color: var(--sign-blue); }
-  button.send { font: inherit; font-weight: 600; border: 0; border-radius: var(--radius); padding: 10px 16px;
-                background: var(--sign-blue); color: var(--white); cursor: pointer; height: 44px; }
-  button.send:hover { background: var(--sign-blue-dark); }
-  button:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
-  .tools { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.875rem; }
-  .link { font: inherit; background: none; border: 0; padding: 2px 0; color: var(--sign-blue); cursor: pointer;
-          text-decoration: underline; text-underline-offset: 2px; }
-  .link[aria-pressed="true"] { color: #2E8540; }
+  /* About sheet */
+  dialog { border: 0; padding: 0; border-radius: 22px; width: min(440px, calc(100vw - 32px)); color: var(--label); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.32); }
+  .about { padding: 22px 22px 20px; }
+  .about h2 { font-family: var(--font-display); font-size: 22px; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .about p { margin: 0 0 12px; font-size: 15px; color: var(--label-2); }
+  .about a { color: var(--blue); text-decoration: none; }
+  .about .done { width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--blue); color: #fff;
+                 font-weight: 600; cursor: pointer; margin-top: 6px; }
 
-  :focus-visible { outline: 3px solid var(--lane-yellow); outline-offset: 2px; }
-
-  /* ---------- Map column ---------- */
-  .map-wrap { position: relative; min-height: 0; }
-  #map { position: absolute; inset: 0; }
-  .marker { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-            background: var(--sign-blue); color: var(--white); font: 600 0.875rem var(--font);
-            border: 2px solid var(--white); box-shadow: 0 1px 3px rgba(34, 39, 46, 0.35); }
-  .marker.you { background: var(--asphalt); }
-  .leaflet-popup-content { font-family: var(--font); margin: 10px 12px; }
-  .popup-name { font-weight: 600; margin-bottom: 4px; }
-
-  footer { padding: 10px 24px 14px; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--line); }
-  footer a { color: inherit; }
-
-  /* ---------- Mobile: map on top, chat below ---------- */
+  /* ---------- Phones: the panel becomes a sheet with three heights ---------- */
   @media (max-width: 760px) {
-    body { grid-template-columns: 1fr; grid-template-rows: 36vh 1fr; }
-    .map-wrap { grid-row: 1; }
-    .chat { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
-    header { padding: 12px 16px 8px; }
-    h1 { font-size: 1.125rem; }
-    .sub { display: none; }                         /* the intro message says it */
-    .messages { padding: 14px 16px; }
-    footer { padding: 6px 16px 10px; font-size: 0.6875rem; }
+    :root { --gap: 12px; }
+    .panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: var(--sheet-h, 52vh);
+             border-radius: 18px 18px 0 0; transition: height 0.45s var(--ease); }
+    .panel.dragging { transition: none; }
+    .grabber { display: block; flex: none; height: 22px; cursor: grab; touch-action: none; position: relative; }
+    .grabber::before { content: ""; position: absolute; top: 7px; left: 50%; width: 36px; height: 5px;
+                       margin-left: -18px; border-radius: 3px; background: var(--label-3); }
+    .bar { padding: 0 12px 8px 16px; touch-action: none; }
+    .scroll { padding: 2px 16px 16px; }
+    .welcome h1 { font-size: 24px; margin-top: 2px; }
+    .welcome .lede { font-size: 15px; margin-bottom: 16px; }
+    .row-btn { padding: 9px 14px; }
+    .map-controls { top: calc(env(safe-area-inset-top) + var(--gap)); right: var(--gap); }
+    .leaflet-bottom.leaflet-right { top: calc(env(safe-area-inset-top) + 6px); bottom: auto; left: 6px; right: auto; }
+    .leaflet-control-attribution { border-radius: 6px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
-<main class="chat" aria-label="Conversa">
-  <header>
-    <h1>Onde está o combustível mais barato?</h1>
-    <p class="sub">Preços da DGEG em Portugal continental, num assistente que só responde com dados verificados.</p>
-    <span class="status" id="status" data-state="waking" role="status">A acordar o assistente…</span>
-  </header>
 
-  <section class="messages" id="messages" aria-live="polite">
-    <div class="msg bot intro">
-      <p>Pergunta pelo posto mais barato perto de um sítio, num percurso, ou se compensa ir mais longe.</p>
-      <div class="examples">
-        <button class="chip" type="button">Gasóleo mais barato perto de mim</button>
-        <button class="chip" type="button">Gasolina 95 de Coimbra para Lisboa</button>
-        <button class="chip" type="button">Gasóleo barato em Matosinhos</button>
-        <button class="chip" type="button">A BP da Circunvalação está aberta?</button>
-      </div>
-    </div>
-  </section>
+<!-- Icons, drawn in the spirit of SF Symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pump" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3.5 21h13M8 7h4v4H8zM15 10h1.5A1.5 1.5 0 0 1 18 11.5v5a1.25 1.25 0 0 0 2.5 0V9L18 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-location" viewBox="0 0 24 24"><path d="M20.5 3.5 3.6 10.6c-.8.3-.7 1.5.1 1.7l6.6 1.4 1.4 6.6c.2.8 1.4.9 1.7.1z" fill="currentColor"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M7 21h10M4 7h16M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M17.6 3.4a2 2 0 0 1 2.9 2.9L12 14.8l-3.8.9.9-3.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17v2M19 17v2M4 13l1.6-4.8A2 2 0 0 1 7.5 7h9a2 2 0 0 1 1.9 1.2L20 13v4H4zM7.5 14.5h.01M16.5 14.5h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
-  <form id="composer" autocomplete="off">
-    <div class="row">
-      <textarea id="input" aria-label="Pergunta" rows="1" maxlength="500" placeholder="Ex.: gasóleo mais barato perto do NorteShopping"></textarea>
-      <button class="send" type="submit" id="send">Perguntar</button>
+<div id="map" role="region" aria-label="Mapa dos postos"></div>
+
+<div class="map-controls">
+  <div class="control-group glass">
+    <button type="button" id="zoom-in" aria-label="Aproximar"><svg class="i"><use href="#i-plus"/></svg></button>
+    <button type="button" id="zoom-out" aria-label="Afastar"><svg class="i"><use href="#i-minus"/></svg></button>
+  </div>
+  <div class="control-group glass">
+    <button type="button" id="map-locate" aria-label="Usar a minha localização" aria-pressed="false"><svg class="i"><use href="#i-location"/></svg></button>
+  </div>
+</div>
+
+<main class="panel glass" id="panel" aria-label="Assistente">
+  <div class="grabber" id="grabber" aria-hidden="true"></div>
+
+  <div class="bar" id="bar">
+    <div class="app-icon" aria-hidden="true"><svg class="i"><use href="#i-pump"/></svg></div>
+    <div class="bar-title">
+      <strong>Combustível</strong>
+      <span class="status" id="status" data-state="waking" role="status">A ligar…</span>
     </div>
-    <div class="tools">
-      <button class="link" type="button" id="locate" aria-pressed="false">Usar a minha localização</button>
-      <button class="link" type="button" id="reset">Nova conversa</button>
+    <button class="icon-btn" type="button" id="about-btn" aria-label="Sobre este assistente"><svg class="i"><use href="#i-info"/></svg></button>
+    <button class="icon-btn" type="button" id="reset" aria-label="Nova conversa"><svg class="i"><use href="#i-compose"/></svg></button>
+  </div>
+
+  <div class="scroll" id="scroll">
+    <section class="welcome" id="welcome">
+      <h1>Onde está o combustível mais barato?</h1>
+      <p class="lede">Pergunta como perguntarias a um amigo. Respondo com os preços oficiais da DGEG, verificados antes de chegarem até ti.</p>
+
+      <h2 class="section-title">Experimenta</h2>
+      <ul class="list">
+        <li><button class="row-btn suggestion" type="button" data-ask="Gasóleo mais barato perto de mim" data-near="1">
+          <span class="tile" style="background:var(--blue)"><svg class="i"><use href="#i-location"/></svg></span>
+          <span class="row-text"><strong>Perto de mim</strong><span>Gasóleo mais barato à tua volta</span></span>
+          <svg class="i chev"><use href="#i-chev"/></svg></button></li>
+        <li><button class="row-btn suggestion" type="button" data-ask="Gasolina 95 mais barata de Coimbra para Lisboa">
+          <span class="tile" style="background:var(--orange)"><svg class="i"><use href="#i-route"/></svg></span>
+          <span class="row-text"><strong>Numa viagem</strong><span>Gasolina 95 de Coimbra para Lisboa</span></span>
+          <svg class="i chev"><use href="#i-chev"/></svg></button></li>
+        <li><button class="row-btn suggestion" type="button" data-ask="Gasóleo barato em Matosinhos">
+          <span class="tile" style="background:var(--green)"><svg class="i"><use href="#i-scale"/></svg></span>
+          <span class="row-text"><strong>Numa cidade</strong><span>Gasóleo barato em Matosinhos, e se compensa ir</span></span>
+          <svg class="i chev"><use href="#i-chev"/></svg></button></li>
+        <li><button class="row-btn suggestion" type="button" data-ask="A BP da Circunvalação está aberta?">
+          <span class="tile" style="background:var(--purple)"><svg class="i"><use href="#i-clock"/></svg></span>
+          <span class="row-text"><strong>Um posto</strong><span>A BP da Circunvalação está aberta?</span></span>
+          <svg class="i chev"><use href="#i-chev"/></svg></button></li>
+        <li><button class="row-btn suggestion" type="button" data-ask="Quanto do preço do gasóleo são impostos?">
+          <span class="tile" style="background:var(--indigo)"><svg class="i"><use href="#i-doc"/></svg></span>
+          <span class="row-text"><strong>Impostos e preços</strong><span>Quanto do preço do gasóleo são impostos?</span></span>
+          <svg class="i chev"><use href="#i-chev"/></svg></button></li>
+      </ul>
+
+      <p class="footnote">Preços e postos da DGEG, confirmados em direto. Impostos e formação de preços a partir de documentos da ERSE, sempre com a fonte. Cada número de uma resposta é verificado antes de aparecer.</p>
+    </section>
+
+    <section class="thread" id="thread" aria-live="polite" aria-label="Conversa"></section>
+  </div>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <div class="field">
+      <button class="round" type="button" id="locate" aria-label="Usar a minha localização" aria-pressed="false"><svg class="i"><use href="#i-location"/></svg></button>
+      <label class="visually-hidden" for="input">Pergunta</label>
+      <textarea id="input" rows="1" maxlength="500" placeholder="Pergunta sobre combustível"></textarea>
+      <button class="round send" type="submit" id="send" aria-label="Enviar" disabled><svg class="i"><use href="#i-up"/></svg></button>
     </div>
+    <p class="hint" id="hint" aria-live="polite"></p>
   </form>
-
-  <footer>
-    Dados: <a href="https://precoscombustiveis.dgeg.gov.pt/" target="_blank" rel="noopener">DGEG</a>,
-    © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>,
-    openrouteservice. Não guardamos o teu IP; a localização só serve a pesquisa.
-    <a href="https://github.com/Pedro-Rosado/fuel-assistant-pt" target="_blank" rel="noopener">Código no GitHub</a>.
-  </footer>
 </main>
 
-<div class="map-wrap" aria-label="Mapa dos postos"><div id="map"></div></div>
+<dialog id="about" class="glass" aria-labelledby="about-title">
+  <div class="about">
+    <h2 id="about-title">Sobre este assistente</h2>
+    <p>Os preços e os postos vêm da <a href="https://precoscombustiveis.dgeg.gov.pt/" target="_blank" rel="noopener">DGEG</a> e são confirmados em direto. As respostas sobre impostos e formação de preços vêm de documentos da <a href="https://www.erse.pt/" target="_blank" rel="noopener">ERSE</a>, com a fonte e a data.</p>
+    <p>O modelo nunca escreve um preço: escreve uma referência, e o servidor preenche-a com o valor real. Uma resposta com um número que não veio dos dados não chega a aparecer.</p>
+    <p>Não guardamos o teu IP. A localização só é usada na pesquisa que pedires. Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, através do OpenFreeMap; distâncias por estrada © openrouteservice.</p>
+    <p><a href="https://github.com/Pedro-Rosado/fuel-assistant-pt" target="_blank" rel="noopener">Ver o código no GitHub</a></p>
+    <form method="dialog"><button class="done">OK</button></form>
+  </div>
+</dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<!-- Vector map tiles from OpenFreeMap (free, no key), drawn by MapLibre inside Leaflet -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.min.js"></script>
 <script>
 "use strict";
 
@@ -183,9 +401,13 @@ const API = (() => {
 })();
 const TIMEOUT_MS = 70000;             // the API answers within 60 s (vercel.json), plus a cold start
 const UNITS = { litre: "€/l", kg: "€/kg", m3: "€/m³" };
+const PORTUGAL = [[36.95, -9.55], [42.15, -6.19]];
+const APPLE = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
 
 const $ = (id) => document.getElementById(id);
-const messages = $("messages"), input = $("input"), send = $("send"), statusEl = $("status");
+const panel = $("panel"), scroller = $("scroll"), thread = $("thread"), welcome = $("welcome");
+const input = $("input"), send = $("send"), hint = $("hint"), statusEl = $("status");
+const isPhone = () => matchMedia("(max-width: 760px)").matches;
 
 // -----------------------------------------------------------------------------
 // Browser storage: a convenience only (it can be missing or blocked)
@@ -199,68 +421,221 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID()
 let conversationId = store.get("conversation_id") || newId();
 store.set("conversation_id", conversationId);
 let sharedLocation = null;            // {lat, lon} once the user shares it
+let busyNow = false;
 
 // -----------------------------------------------------------------------------
-// Text: the API sends a small Markdown (bold, italics, line breaks). Escape first,
-// then format, so nothing in an answer can become HTML.
+// Text. The API sends a small Markdown: bold, italics, line breaks, and at the
+// end the sources ("_Fonte ..._" and "_Fontes ERSE:_" with one link per line).
+// Everything is escaped first, so nothing in an answer can become HTML.
 // -----------------------------------------------------------------------------
 function escapeHtml(text) {
-  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function markdown(text) {
+const safeUrl = (url) => (/^https:\/\/[^\s"'<>]+$/.test(url) ? url : null);
+
+function inline(text, refs = {}) {
   return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|\s)_(.+?)_(?=\s|$|[.,;:])/g, "$1<em>$2</em>")
+    .replace(/(^|[\s(])_([^_\n]+?)_(?=[\s.,;:)]|$)/g, "$1<em>$2</em>")
+    .replace(/\[(\d+)\]/g, (m, n) => refs[n]
+      ? `<a class="ref" href="${escapeHtml(refs[n])}" target="_blank" rel="noopener" aria-label="Fonte ${n}">${n}</a>` : m)
     .replace(/\n/g, "<br>");
 }
+
+/** Split an answer into its body, the source notes and the ERSE documents. */
+function parseAnswer(text) {
+  const body = [], notes = [], docs = [];
+  for (const part of String(text).split(/\n{2,}/)) {
+    const p = part.trim();
+    if (p.startsWith("_Fontes ERSE:_")) {
+      for (const line of p.split("\n").slice(1)) {
+        const m = line.match(/^\[(\d+)\]\s+(.+?):\s+(https:\/\/\S+)\s*(.*)$/);
+        if (m && safeUrl(m[3])) docs.push({ n: m[1], title: m[2], url: m[3], note: m[4] });
+        else if (line.trim()) notes.push(line.trim());
+      }
+    } else if (body.length && /^_[^_][\s\S]*_$/.test(p)) {
+      notes.push(p.slice(1, -1));
+    } else if (p) {
+      body.push(p);
+    }
+  }
+  return { body, notes, docs };
+}
+
 function priceHtml(point) {
   if (!point.price_eur) return "";
   const value = Number(point.price_eur).toFixed(3).replace(".", ",");
   return `<span class="price">${value}<small>${UNITS[point.unit] || "€"}</small></span>`;
 }
+const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 // -----------------------------------------------------------------------------
-// Map
+// The sheet (phones): three heights, dragged by the grabber or the title bar
 // -----------------------------------------------------------------------------
-const map = L.map("map", { zoomControl: true }).setView([39.6, -8.0], 7);   // mainland Portugal
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(map);
+const detents = () => {
+  const h = window.innerHeight;
+  return { peek: 150, half: Math.round(h * 0.56), full: h - 56 };
+};
+let detent = "half";
+function setDetent(name) {
+  detent = name;
+  panel.style.setProperty("--sheet-h", `${detents()[name]}px`);
+}
+(function dragSheet() {
+  let startY = 0, startH = 0, lastY = 0, lastT = 0, velocity = 0, dragging = false;
+  const down = (e) => {
+    if (!isPhone() || e.target.closest("button")) return;
+    dragging = true; startY = lastY = e.clientY; lastT = performance.now();
+    startH = panel.getBoundingClientRect().height; velocity = 0;
+    panel.classList.add("dragging");
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e) => {
+    if (!dragging) return;
+    const now = performance.now();
+    velocity = (e.clientY - lastY) / Math.max(1, now - lastT);
+    lastY = e.clientY; lastT = now;
+    const d = detents();
+    const h = Math.min(d.full, Math.max(d.peek - 40, startH - (e.clientY - startY)));
+    panel.style.setProperty("--sheet-h", `${h}px`);
+  };
+  const up = () => {
+    if (!dragging) return;
+    dragging = false; panel.classList.remove("dragging");
+    const d = detents(), h = panel.getBoundingClientRect().height;
+    const target = h - velocity * 180;                 // a flick carries on
+    const name = Object.entries(d).sort((a, b) => Math.abs(a[1] - target) - Math.abs(b[1] - target))[0][0];
+    setDetent(name);
+    setTimeout(() => map.invalidateSize(), 460);
+  };
+  for (const el of [$("grabber"), $("bar")]) {
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+  $("grabber").addEventListener("click", () => setDetent(detent === "full" ? "half" : "full"));
+})();
+
+// -----------------------------------------------------------------------------
+// Map: vector tiles that follow the system appearance; room left for the panel.
+// If WebGL is missing (old devices), raster OpenStreetMap tiles are used instead.
+// -----------------------------------------------------------------------------
+const map = L.map("map", { zoomControl: false, attributionControl: true });
+map.attributionControl.setPrefix(false);
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const styleUrl = () => `https://tiles.openfreemap.org/styles/${dark.matches ? "dark" : "liberty"}`;
+const OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+let vector = null;
+const webgl = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
+if (L.maplibreGL && webgl) {
+  vector = L.maplibreGL({ style: styleUrl(),
+    attribution: `<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ${OSM}` });
+  dark.addEventListener("change", () => vector.getMaplibreMap()?.setStyle(styleUrl()));
+  // Calmer map, in Portuguese: no points of interest (the pins are the point), names in pt.
+  // The MapLibre map exists only once Leaflet adds the layer (after the first view is set).
+  vector.once("add", () => { const gl = vector.getMaplibreMap(); gl.on("styledata", () => {
+    for (const layer of gl.getStyle()?.layers || []) {
+      if (layer.type !== "symbol") continue;
+      if (/poi|transit|aerodrome|airport/.test(layer.id)) { gl.setLayoutProperty(layer.id, "visibility", "none"); continue; }
+      const field = gl.getLayoutProperty(layer.id, "text-field");
+      if (field && JSON.stringify(field).includes("name") && !JSON.stringify(field).includes("name:pt")) {
+        gl.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:pt"], ["get", "name"]]);
+      }
+    }
+  }); });
+} else {
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: OSM }).addTo(map);
+}
+
+function padding() {
+  if (isPhone()) return { paddingTopLeft: [28, 48], paddingBottomRight: [84, detents()[detent] + 24] };
+  return { paddingTopLeft: [panel.offsetWidth + 56, 48], paddingBottomRight: [80, 48] };
+}
+function fitPortugal() {
+  const pad = isPhone() ? { paddingTopLeft: [24, 40], paddingBottomRight: [24, detents()[detent] + 16] } : padding();
+  map.fitBounds(PORTUGAL, pad);
+}
+
 const stationLayer = L.layerGroup().addTo(map);
-let youMarker = null;
 const markers = new Map();            // station_id -> marker
+let youMarker = null, selected = null;
+
+function directionsUrl(p) {
+  return APPLE ? `https://maps.apple.com/?daddr=${p.lat},${p.lon}`
+               : `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
+}
+function popupHtml(p) {
+  return `<div class="popup-name">${escapeHtml(p.name)}</div>` +
+         (p.price_eur ? `<div class="popup-price">${priceHtml(p)}</div>` : '<div style="height:10px"></div>') +
+         `<a class="directions" href="${directionsUrl(p)}" target="_blank" rel="noopener">${icon("car")}Ir para lá</a>`;
+}
+
+function select(id) {
+  markers.forEach((m, key) => m.getElement()?.firstElementChild?.classList.toggle("selected", key === id));
+  selected = id;
+}
 
 function showStations(points) {
-  stationLayer.clearLayers();
-  markers.clear();
+  stationLayer.clearLayers(); markers.clear();
   if (!points.length) return;
   points.forEach((p, i) => {
-    const icon = L.divIcon({ className: "", html: `<div class="marker">${i + 1}</div>`, iconSize: [28, 28] });
-    const marker = L.marker([p.lat, p.lon], { icon, title: p.name, zIndexOffset: (points.length - i) * 100 })   // #1 on top
-      .bindPopup(`<div class="popup-name">${escapeHtml(p.name)}</div>${priceHtml(p)}`);
+    const size = i === 0 ? 36 : 30;
+    const pin = L.divIcon({ className: "", html: `<div class="pin${i === 0 ? " best" : ""}">${i + 1}</div>`,
+                            iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2] });
+    const marker = L.marker([p.lat, p.lon], { icon: pin, title: p.name, zIndexOffset: (points.length - i) * 100,
+                                              keyboard: true })
+      .bindPopup(popupHtml(p), { closeButton: true, autoPanPaddingTopLeft: [isPhone() ? 20 : panel.offsetWidth + 40, 60] })
+      .on("click", () => select(p.station_id));
     marker.addTo(stationLayer);
     markers.set(p.station_id, marker);
   });
   const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lon]));
   if (sharedLocation) bounds.extend([sharedLocation.lat, sharedLocation.lon]);
-  map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+  map.flyToBounds(bounds, { ...padding(), maxZoom: 15, duration: 0.8 });
 }
 
+function focusStation(p) {
+  if (isPhone()) setDetent("peek");
+  setTimeout(() => {
+    map.flyTo([p.lat, p.lon], 15, { duration: 0.7 });
+    markers.get(p.station_id)?.openPopup();
+    select(p.station_id);
+  }, isPhone() ? 300 : 0);
+}
+
+$("zoom-in").addEventListener("click", () => map.zoomIn());
+$("zoom-out").addEventListener("click", () => map.zoomOut());
+
 // -----------------------------------------------------------------------------
-// Messages
+// The conversation
 // -----------------------------------------------------------------------------
+function scrollToEnd() { requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; }); }
+
 function add(kind, html) {
+  welcome.hidden = true;
+  thread.hidden = false;
   const div = document.createElement("div");
   div.className = `msg ${kind}`;
   div.innerHTML = html;
-  messages.appendChild(div);
-  messages.scrollTop = messages.scrollHeight;
+  thread.appendChild(div);
+  scrollToEnd();
   return div;
 }
 
+/** Show the start of the newest exchange: the question at the top, the answer below it. */
+function revealLatest() {
+  const questions = thread.querySelectorAll(".msg.user");
+  const last = questions[questions.length - 1];
+  requestAnimationFrame(() => scroller.scrollTo({ top: last ? last.offsetTop - 8 : scroller.scrollHeight }));
+}
+
 function showAnswer(reply) {
-  const div = add("bot", markdown(reply.text));
-  if (reply.options.length) {                       // clarification: one button per option
+  const { body, notes, docs } = parseAnswer(reply.text || "");
+  const refs = Object.fromEntries(docs.map((d) => [d.n, d.url]));
+  const div = add("bot", body.map((p) => `<p>${inline(p, refs)}</p>`).join(""));
+
+  if (reply.options?.length) {                      // clarification: one button per option
     const row = document.createElement("div");
     row.className = "options";
     reply.options.forEach((label) => {
@@ -271,33 +646,66 @@ function showAnswer(reply) {
     });
     div.appendChild(row);
   }
-  if (reply.stations.length) {                      // the cited stations, numbered like the map
+
+  if (reply.stations?.length) {                     // the cited stations, numbered like the pins
     const list = document.createElement("ol");
     list.className = "stations";
+    list.setAttribute("aria-label", "Postos citados");
     reply.stations.forEach((p, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="rank">${i + 1}</span><span class="name">${escapeHtml(p.name)}</span>${priceHtml(p)}`;
-      li.addEventListener("click", () => { map.setView([p.lat, p.lon], 15); markers.get(p.station_id)?.openPopup(); });
-      list.appendChild(li);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = `<span class="rank">${i + 1}</span>` +
+        `<span class="st-name">${escapeHtml(p.name)}${i === 0 && p.price_eur ? "<small>O mais barato</small>" : ""}</span>` +
+        priceHtml(p);
+      b.addEventListener("click", () => focusStation(p));
+      li.appendChild(b); list.appendChild(li);
     });
     div.appendChild(list);
     showStations(reply.stations);                   // a clarification keeps the last map
   }
-  messages.scrollTop = messages.scrollHeight;
+
+  if (notes.length || docs.length) {                // sources, small, at the end
+    const src = document.createElement("div");
+    src.className = "sources";
+    src.innerHTML = notes.map((n) => `<p>${inline(n)}</p>`).join("") +
+      (docs.length ? "<ul>" + docs.map((d) =>
+        `<li><a href="${escapeHtml(d.url)}" target="_blank" rel="noopener"><b>${d.n}</b><span>${escapeHtml(d.title)}</span></a>` +
+        (d.note ? ` <span class="stale">${escapeHtml(d.note)}</span>` : "") + "</li>").join("") + "</ul>" : "");
+    div.appendChild(src);
+  }
+  if (isPhone() && reply.stations?.length && detent === "full") setDetent("half");
+  revealLatest();
+}
+
+function typing() {
+  const bubble = add("bot", '<div class="typing" aria-label="A procurar"><i></i><i></i><i></i></div>');
+  bubble.style.padding = "0";
+  const note = document.createElement("p");
+  note.className = "wait-note";
+  const timers = [
+    setTimeout(() => { note.textContent = "A consultar os preços…"; thread.appendChild(note); scrollToEnd(); }, 3500),
+    setTimeout(() => { note.textContent = "A primeira pergunta do dia pode demorar um pouco mais."; }, 14000),
+  ];
+  return () => { timers.forEach(clearTimeout); bubble.remove(); note.remove(); };
 }
 
 function busy(on) {
-  input.disabled = on; send.disabled = on;
-  document.querySelectorAll(".chip, .option").forEach((b) => (b.disabled = on));
+  busyNow = on;
+  input.disabled = on;
+  updateSend();
+  document.querySelectorAll(".option, .suggestion").forEach((b) => (b.disabled = on));
 }
+function updateSend() { send.disabled = busyNow || !input.value.trim(); }
 
 async function ask(text) {
-  const message = text.trim();
-  if (!message) return;
+  const message = String(text).trim();
+  if (!message || busyNow) return;
   add("user", escapeHtml(message));
   input.value = ""; autosize();
   busy(true);
-  const pending = add("bot pending", "A procurar preços…");
+  if (isPhone() && detent === "peek") setDetent("half");
+  const stop = typing();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -308,71 +716,106 @@ async function ask(text) {
       body: JSON.stringify(body), signal: controller.signal,
     });
     const data = await res.json().catch(() => ({}));
-    pending.remove();
+    stop();
     if (res.ok) { showAnswer(data); setStatus("ready"); }
-    else if (res.status === 429) add("error", escapeHtml(data.message || "Limite de perguntas atingido. Volta amanhã!"));
+    else if (res.status === 429) add("error", escapeHtml(data.message || "Chegámos ao limite de perguntas de hoje. Volta amanhã!"));
     else if (res.status === 422) add("error", "Não consegui ler a pergunta. Escreve-a de outra forma (até 500 caracteres).");
-    else add("error", escapeHtml(data.detail || "Ocorreu um erro inesperado. Tenta outra vez daqui a pouco."));
+    else add("error", escapeHtml(data.detail || "Algo correu mal do nosso lado. Tenta outra vez daqui a pouco."));
   } catch (err) {
-    pending.remove();
+    stop();
     add("error", err.name === "AbortError"
       ? "O assistente demorou demasiado a responder. Tenta outra vez."
       : "Não consegui contactar o assistente. Verifica a ligação e tenta outra vez.");
   } finally {
     clearTimeout(timer);
     busy(false);
-    input.focus();
+    if (!isPhone()) input.focus();
   }
 }
+
+// -----------------------------------------------------------------------------
+// Location: the composer button and the map button do the same thing
+// -----------------------------------------------------------------------------
+const locateButtons = [$("locate"), $("map-locate")];
+function showLocationState(on) {
+  locateButtons.forEach((b) => {
+    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", on ? "Deixar de usar a localização" : "Usar a minha localização");
+  });
+}
+function shareLocation() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) { hint.textContent = "Este browser não partilha a localização."; return resolve(false); }
+    hint.textContent = "A obter a tua localização…";
+    navigator.geolocation.getCurrentPosition((pos) => {
+      sharedLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      const you = L.divIcon({ className: "", html: '<div class="you"></div>', iconSize: [22, 22] });
+      if (youMarker) map.removeLayer(youMarker);
+      youMarker = L.marker([sharedLocation.lat, sharedLocation.lon], { icon: you, title: "A tua localização", zIndexOffset: -100 }).addTo(map);
+      map.flyTo([sharedLocation.lat, sharedLocation.lon], 13, { duration: 0.8 });
+      showLocationState(true);
+      hint.textContent = "A usar a tua localização nas pesquisas «perto de mim».";
+      resolve(true);
+    }, () => {
+      hint.textContent = "Não consegui obter a localização. Escreve o sítio, por exemplo «perto de Matosinhos».";
+      resolve(false);
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  });
+}
+function toggleLocation() {
+  if (!sharedLocation) return shareLocation();
+  sharedLocation = null;
+  if (youMarker) { map.removeLayer(youMarker); youMarker = null; }
+  showLocationState(false);
+  hint.textContent = "";
+}
+locateButtons.forEach((b) => b.addEventListener("click", toggleLocation));
 
 // -----------------------------------------------------------------------------
 // Controls
 // -----------------------------------------------------------------------------
-function autosize() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 140)}px`; }
+function autosize() { input.style.height = "auto"; input.style.height = `${Math.min(input.scrollHeight, 132)}px`; updateSend(); }
 input.addEventListener("input", autosize);
 input.addEventListener("keydown", (e) => {          // Enter sends; Shift+Enter is a new line
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(input.value); }
 });
+input.addEventListener("focus", () => { if (isPhone() && detent === "peek") setDetent("half"); });
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
-document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => ask(b.textContent)));
 
-$("locate").addEventListener("click", () => {
-  const button = $("locate");
-  if (sharedLocation) {                             // second click: stop sharing
-    sharedLocation = null;
-    if (youMarker) { map.removeLayer(youMarker); youMarker = null; }
-    button.textContent = "Usar a minha localização"; button.setAttribute("aria-pressed", "false");
-    return;
-  }
-  if (!navigator.geolocation) { add("error", "O teu browser não partilha a localização."); return; }
-  button.textContent = "A obter a localização…";
-  navigator.geolocation.getCurrentPosition((pos) => {
-    sharedLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-    const icon = L.divIcon({ className: "", html: '<div class="marker you">Tu</div>', iconSize: [28, 28] });
-    youMarker = L.marker([sharedLocation.lat, sharedLocation.lon], { icon, title: "A tua localização" }).addTo(map);
-    map.setView([sharedLocation.lat, sharedLocation.lon], 13);
-    button.textContent = "Localização partilhada (clica para parar)"; button.setAttribute("aria-pressed", "true");
-  }, () => {
-    button.textContent = "Usar a minha localização";
-    add("error", "Não consegui obter a localização. Podes escrever o sítio, por exemplo «perto de Matosinhos».");
-  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
-});
+document.querySelectorAll(".suggestion").forEach((b) => b.addEventListener("click", async () => {
+  if (b.dataset.near && !sharedLocation && !(await shareLocation())) return;   // "perto de mim" needs a place
+  ask(b.dataset.ask);
+}));
 
 $("reset").addEventListener("click", () => {
   conversationId = newId(); store.set("conversation_id", conversationId);
-  messages.querySelectorAll(".msg:not(.intro)").forEach((m) => m.remove());
-  stationLayer.clearLayers();
-  input.focus();
+  thread.replaceChildren();
+  welcome.hidden = false;
+  stationLayer.clearLayers(); markers.clear();
+  hint.textContent = sharedLocation ? "A usar a tua localização nas pesquisas «perto de mim»." : "";
+  map.closePopup();
+  fitPortugal();
+  scroller.scrollTop = 0;
+  if (isPhone()) setDetent("half"); else input.focus();
 });
 
+const about = $("about");
+$("about-btn").addEventListener("click", () => about.showModal());
+about.addEventListener("click", (e) => { if (e.target === about) about.close(); });   // tap outside closes
+
+window.addEventListener("resize", () => { if (isPhone()) setDetent(detent); map.invalidateSize(); });
+
 // -----------------------------------------------------------------------------
-// Wake the API as soon as the page opens: serverless functions sleep when idle
+// Start: the sheet at half height, Portugal in view, and wake the API now
+// (serverless functions sleep when idle; the first answer then comes faster)
 // -----------------------------------------------------------------------------
 function setStatus(state) {
   statusEl.dataset.state = state;
-  statusEl.textContent = { waking: "A acordar o assistente…", ready: "Assistente pronto",
-                           down: "Assistente indisponível de momento" }[state];
+  statusEl.textContent = { waking: "A ligar…", ready: "Pronto", down: "Indisponível de momento" }[state];
 }
+setDetent("half");
+fitPortugal();
+if (vector) vector.addTo(map);                       // after the first view: MapLibre needs a size
 fetch(`${API}/health`).then((r) => setStatus(r.ok ? "ready" : "down")).catch(() => setStatus("down"));
 </script>
 </body>
