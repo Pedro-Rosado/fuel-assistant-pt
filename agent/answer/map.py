@@ -1,20 +1,36 @@
-"""The stations of an answer, as points for a map (ADR-007).
+"""The stations of an answer, as points for a map, and the route when there is one (ADR-007).
 
 Only the stations the answer CITES (any tag with their id) are drawn, in the order
 they are cited: the map shows what the text talks about, not every station a tool
 returned. Coordinates and prices come from the Evidence, like everything the user sees,
 and only for the fuels the text cites.
+
+A route answer also gets its lines: the direct route A -> B (already computed by
+cheapest_on_route) and, for each cited station off the road, the route A -> station -> B
+(one OpenRouteService call each, in parallel, at most MAX_DETOURS). The lines are only
+drawn: the km and minutes in the text still come from the tools, through tags.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx
+from pydantic import BaseModel, Field
 
 from agent.answer.evidence import Evidence
 from agent.answer.render import station_name
 from agent.answer.validate import TAG
+from agent.tools.geometry import simplify
+from agent.tools.ors import OrsError, directions
+from agent.tools.schemas import CheapestOnRouteResult, RouteStation
+
+log = logging.getLogger(__name__)
 
 MAX_POINTS = 10                   # the fallback lists every station found; a map needs few
+MAX_DETOURS = 3                   # ORS calls per route answer: about 1 s, and the free quota is ample
+MIN_DETOUR_KM = 0.3               # a station on the road itself: its line would be the route again
 
 
 class MapPoint(BaseModel):
@@ -64,3 +80,51 @@ def map_points(model_text: str | None, ev: Evidence) -> list[MapPoint]:
                                price_eur=str(fact.price_eur) if fact else None,
                                unit=fact.unit if fact else None))
     return points[:MAX_POINTS]
+
+
+# ----------------------------------------------------------------------------
+# The route, with and without the detour
+# ----------------------------------------------------------------------------
+class MapDetour(BaseModel):
+    station_id: int
+    line: list[tuple[float, float]]           # A -> station -> B, (lat, lon)
+
+
+class MapRoute(BaseModel):
+    line: list[tuple[float, float]]           # A -> B, the direct route, (lat, lon)
+    detours: list[MapDetour] = Field(default_factory=list)
+
+
+def _detour(route: CheapestOnRouteResult, station: RouteStation, http: httpx.Client | None) -> MapDetour | None:
+    """The route through the station, or None if OpenRouteService fails (the map then
+    shows the direct route only; the answer does not change)."""
+    try:
+        geometry, _, _ = directions((route.origin.lat, route.origin.lon),
+                                    (route.destination.lat, route.destination.lon),
+                                    via=(station.lat, station.lon), http=http)
+    except OrsError as exc:
+        log.warning("Detour line for station %s unavailable: %s", station.station_id, exc)
+        return None
+    return MapDetour(station_id=station.station_id, line=simplify(geometry["coordinates"]))
+
+
+def map_route(model_text: str | None, ev: Evidence, http: httpx.Client | None = None) -> MapRoute | None:
+    """The last route of this turn with its detour lines, or None when there is no route.
+
+    Detours are drawn for the cited stations of that route, in citation order, that are
+    at least MIN_DETOUR_KM off the road; for the deterministic fallback (no model text),
+    for the cheapest ones."""
+    routes = [r for r in ev.results if isinstance(r, CheapestOnRouteResult) and r.line]
+    if not routes:
+        return None
+    route = routes[-1]
+    by_id = {s.station_id: s for s in route.results}
+    order = _cited(model_text) if model_text else list(by_id)
+    wanted = [by_id[sid] for sid in order
+              if sid in by_id and by_id[sid].lat is not None and (by_id[sid].detour_km or 0) >= MIN_DETOUR_KM]
+    wanted = wanted[:MAX_DETOURS]
+    if not wanted:
+        return MapRoute(line=route.line)
+    with ThreadPoolExecutor(max_workers=len(wanted)) as pool:        # one ORS call each, at the same time
+        detours = list(pool.map(lambda s: _detour(route, s, http), wanted))
+    return MapRoute(line=route.line, detours=[d for d in detours if d is not None])

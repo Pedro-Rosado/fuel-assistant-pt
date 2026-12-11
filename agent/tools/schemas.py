@@ -168,6 +168,7 @@ class CheapestOnRouteResult(BaseModel):
     average_price_eur: Decimal | None = None
     results: list[RouteStation] = Field(default_factory=list)
     message: str | None = None                  # why unavailable, or why detours are missing
+    line: list[tuple[float, float]] = Field(default_factory=list)   # the route, simplified, (lat, lon): map only
     attribution: str = ("Fonte: DGEG (Direção-Geral de Energia e Geologia). "
                         "Rotas: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors")
 

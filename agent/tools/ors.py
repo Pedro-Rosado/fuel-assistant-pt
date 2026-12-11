@@ -69,13 +69,15 @@ def road_matrix(origin: tuple[float, float], destinations: list[tuple[float, flo
 
 
 def directions(origin: tuple[float, float], destination: tuple[float, float],
-               http: httpx.Client | None = None) -> tuple[dict, float, float]:
-    """Driving route between two (lat, lon) points.
+               http: httpx.Client | None = None, via: tuple[float, float] | None = None) -> tuple[dict, float, float]:
+    """Driving route between two (lat, lon) points, through `via` if given (a station:
+    the route with its detour, for the map).
 
     Returns (GeoJSON LineString geometry, route km, route minutes).
     """
+    stops = [origin, via, destination] if via else [origin, destination]
     data = _post("/directions/driving-car/geojson", {
-        "coordinates": [[origin[1], origin[0]], [destination[1], destination[0]]],
+        "coordinates": [[lon, lat] for lat, lon in stops],   # ORS expects [lon, lat]
     }, http)
     feature = data["features"][0]
     summary = feature["properties"]["summary"]

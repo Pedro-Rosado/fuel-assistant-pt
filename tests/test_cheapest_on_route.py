@@ -114,6 +114,7 @@ def test_corridor_ranking_and_detours(conn):
     assert all(r.off_route_km <= 2.0 for r in result.results)
     assert sum("/matrix/" in c for c in calls) == 1                   # one matrix call
     assert sum("/directions/" in c for c in calls) == 1               # one directions call
+    assert result.line == [(A.lat, A.lon), (B.lat, B.lon)]            # the route, (lat, lon), for the map
 
 
 def test_no_route_is_reported_not_guessed(conn):

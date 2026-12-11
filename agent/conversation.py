@@ -21,7 +21,7 @@ import psycopg
 from agent import answer_cache, memory
 from agent.agent_tools import AgentContext
 from agent.answer import FALLBACK_MEMORY, FinalAnswer, memory_text, render
-from agent.answer.map import MapPoint, map_points
+from agent.answer.map import MapPoint, MapRoute, map_points, map_route
 from agent.assistant import AssistantReply, Trace, ask
 from agent.models import Rung
 from agent.tools.schemas import CheapestNearbyResult, Location
@@ -37,6 +37,7 @@ class ConversationReply:
     question: str                 # what was actually asked (a click becomes the full question)
     model_text: str | None = None # the validated text with tags (None = fallback); for evaluations
     stations: list[MapPoint] = field(default_factory=list)   # the cited stations, for a map
+    route: MapRoute | None = None                            # a route answer: its line and detour lines
 
 
 def match_choice(pending: memory.Pending | None, message: str) -> Location | memory.StationOption | None:
@@ -134,4 +135,5 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     memory.record(state, question, remembered, ctx.evidence, ctx.last_nearby)
     memory.save(conn, state)
     return ConversationReply(answer=reply.answer, trace=reply.trace, question=question,
-                             model_text=reply.model_text, stations=map_points(reply.model_text, ctx.evidence))
+                             model_text=reply.model_text, stations=map_points(reply.model_text, ctx.evidence),
+                             route=map_route(reply.model_text, ctx.evidence, http=ctx.http))

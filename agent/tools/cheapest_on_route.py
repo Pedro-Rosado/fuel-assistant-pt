@@ -1,7 +1,7 @@
 """cheapest_on_route tool (ADR-002): "a caminho de Braga, onde abasteço mais barato?".
 
 Steps (2 OpenRouteService calls, 1 DGEG call at most):
-  1. ORS directions: the driving route A -> B as a line.
+  1. ORS directions: the driving route A -> B as a line (kept, simplified, for the map).
   2. PostGIS: current stations within ROUTE_CORRIDOR_KM of that line, with their
      position along it and their municipalities.
   3. live_prices for those municipalities; keep only the corridor stations.
@@ -23,6 +23,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from agent import config
+from agent.tools.geometry import simplify
 from agent.tools.live_prices import live_prices
 from agent.tools.ors import OrsError, directions, matrix
 from agent.tools.schemas import CheapestOnRouteResult, Location, RouteStation
@@ -75,7 +76,8 @@ def cheapest_on_route(conn: psycopg.Connection, origin: Location, destination: L
         line, route_km, route_min = directions(a, b, http=http)
     except OrsError as exc:
         return CheapestOnRouteResult(status="unavailable", message=str(exc), **base)
-    base.update(route_km=round(route_km, 1), route_minutes=round(route_min))
+    base.update(route_km=round(route_km, 1), route_minutes=round(route_min),
+                line=simplify(line["coordinates"]))           # for the map; the model never sees it
 
     # 2. Stations in the corridor.
     with conn.cursor(row_factory=dict_row) as cur:

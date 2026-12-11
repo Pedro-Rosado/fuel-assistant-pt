@@ -1,6 +1,6 @@
 """The public API (ADR-007): one question in, one validated answer out, over HTTP.
 
-    POST /chat     {message, conversation_id, location?} -> {type, text, options, stations, ...}
+    POST /chat     {message, conversation_id, location?} -> {type, text, options, stations, route, ...}
     GET  /health   for uptime checks
 
 Run locally:   uvicorn server.main:app --reload
@@ -129,7 +129,7 @@ def chat(body: ChatRequest, request: Request,
     if not cached:
         limits.record(conn, ip_hash, day)
     return ChatResponse(type=reply.answer.type, text=reply.answer.text, options=reply.answer.options,
-                        stations=reply.stations, question=reply.question, cached=cached)
+                        stations=reply.stations, route=reply.route, question=reply.question, cached=cached)
 
 
 def _trace_metadata(reply, limit: limits.Blocked | None, shared_location: bool) -> dict:

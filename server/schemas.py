@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from agent.answer.map import MapPoint
+from agent.answer.map import MapPoint, MapRoute
 from server import config
 
 
@@ -33,6 +33,7 @@ class ChatResponse(BaseModel):
     text: str                                     # Markdown, sources included
     options: list[str] = Field(default_factory=list)          # clarification buttons
     stations: list[MapPoint] = Field(default_factory=list)    # for the map
+    route: MapRoute | None = None                 # a route answer: the route, and the route with each detour
     question: str                                 # what was answered (a click becomes the full question)
     cached: bool = False                          # answered from the answer cache (no model call)
 

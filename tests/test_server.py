@@ -87,6 +87,7 @@ def test_an_answer_comes_with_its_stations_for_the_map(api):
     (point,) = body["stations"]                                     # only the cited station
     assert point["station_id"] == sid and point["price_eur"] == "1.919"
     assert 36 < point["lat"] < 43 and -10 < point["lon"] < -6         # mainland Portugal
+    assert body["route"] is None                                      # not a route question: no line
 
 
 @pytest.mark.parametrize("body", [

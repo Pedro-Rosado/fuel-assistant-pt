@@ -133,6 +133,16 @@
          transition: transform 0.25s var(--ease); }
   .pin.best { background: var(--green); width: 36px; height: 36px; font-size: 16px; }
   .pin.selected { transform: scale(1.22); }
+
+  /* Route answers: the direct route or the route through a station, as a segmented control
+     floating over the map, next to the panel (shown only when there is a detour to show) */
+  .route-toggle { position: fixed; z-index: 500; top: var(--gap); left: calc(var(--panel-w) + 2 * var(--gap));
+                  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border-radius: 11px; }
+  .route-toggle[hidden] { display: none; }
+  .route-toggle button { border: 0; border-radius: 8px; padding: 7px 14px; background: transparent; cursor: pointer;
+                         font-size: 14px; font-weight: 500; color: var(--label); white-space: nowrap; }
+  .route-toggle button[aria-checked="true"] { background: var(--grouped); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+                                              font-weight: 600; }
   .you { width: 22px; height: 22px; border-radius: 50%; background: #007AFF; border: 3px solid #fff;
          box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); position: relative; }
   .you::after { content: ""; position: absolute; inset: -14px; border-radius: 50%;
@@ -291,6 +301,7 @@
     .welcome .lede { font-size: 15px; margin-bottom: 16px; }
     .row-btn { padding: 9px 14px; }
     .map-controls { top: calc(env(safe-area-inset-top) + var(--gap)); right: var(--gap); }
+    .route-toggle { top: calc(env(safe-area-inset-top) + 34px); left: 50%; transform: translateX(-50%); }
     .leaflet-bottom.leaflet-right { top: calc(env(safe-area-inset-top) + 6px); bottom: auto; left: 6px; right: auto; }
     .leaflet-control-attribution { border-radius: 6px; }
   }
@@ -321,6 +332,11 @@
 </svg>
 
 <div id="map" role="region" aria-label="Mapa dos postos"></div>
+
+<div class="route-toggle glass" id="route-toggle" role="radiogroup" aria-label="Percurso no mapa" hidden>
+  <button type="button" role="radio" data-route-mode="direct" aria-checked="true">Sem desvio</button>
+  <button type="button" role="radio" data-route-mode="detour" aria-checked="false">Com desvio</button>
+</div>
 
 <div class="map-controls">
   <div class="control-group glass">
@@ -583,9 +599,78 @@ function fitPortugal() {
   map.fitBounds(PORTUGAL, pad);
 }
 
+const routeLayer = L.layerGroup().addTo(map);   // lines: always under the pins (Leaflet panes)
 const stationLayer = L.layerGroup().addTo(map);
 const markers = new Map();            // station_id -> marker
 let youMarker = null, selected = null;
+
+// -----------------------------------------------------------------------------
+// Route answers: the direct route in blue; "Com desvio" draws the route through one
+// station in blue and leaves the direct route as a grey dotted line, so the detour is
+// where the two part. The station is the selected one, or the first cited.
+// -----------------------------------------------------------------------------
+let route = null;                     // {line, detours: [{station_id, line}]} from the API
+let routeMode = "direct";             // direct | detour
+let routeStation = null;              // whose detour is drawn
+let answerBounds = null;              // the view of the last answer: the whole route and its pins
+const routeToggle = $("route-toggle");
+
+function drawRoute() {
+  routeLayer.clearLayers();
+  if (!route) return;
+  const blue = getComputedStyle(document.documentElement).getPropertyValue("--blue").trim();
+  const casing = isDark() ? "#000" : "#fff";
+  const detour = routeMode === "detour"
+    ? route.detours.find((d) => d.station_id === routeStation) || route.detours[0] : null;
+  const line = (points, style) => L.polyline(points, { interactive: false, lineCap: "round", lineJoin: "round", ...style })
+    .addTo(routeLayer);
+  if (detour) {
+    line(route.line, { color: "#8E8E93", weight: 4, dashArray: "1 9", opacity: 0.9 });
+    line(detour.line, { color: casing, weight: 9, opacity: 0.85 });
+    line(detour.line, { color: blue, weight: 5 });
+    select(detour.station_id);                      // the pin of that station grows
+  } else {
+    line(route.line, { color: casing, weight: 9, opacity: 0.85 });
+    line(route.line, { color: blue, weight: 5 });
+  }
+}
+
+function setRouteMode(mode) {
+  routeMode = mode;
+  routeToggle.querySelectorAll("button").forEach((b) =>
+    b.setAttribute("aria-checked", String(b.dataset.routeMode === mode)));
+  drawRoute();
+}
+
+/** A detour of a few km is invisible on a 600 km route: zoom to where it leaves the road. */
+function focusDetour() {
+  const detour = route?.detours.find((d) => d.station_id === routeStation) || route?.detours[0];
+  const pin = detour && markers.get(detour.station_id)?.getLatLng();
+  if (!pin) return;
+  const near = detour.line.filter(([lat, lon]) => Math.abs(lat - pin.lat) < 0.12 && Math.abs(lon - pin.lng) < 0.15);
+  map.flyToBounds(L.latLngBounds([pin, ...near]), { ...padding(), maxZoom: 14, duration: 0.8 });
+}
+
+function showRoute(data) {
+  route = data?.line?.length ? data : null;
+  routeStation = route?.detours[0]?.station_id ?? null;
+  routeToggle.hidden = !route?.detours.length;       // nothing to switch to without a detour line
+  setRouteMode("direct");
+}
+
+routeToggle.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  map.closePopup();
+  setRouteMode(b.dataset.routeMode);
+  if (routeMode === "detour") focusDetour();           // the detour, close up
+  else if (answerBounds) map.flyToBounds(answerBounds, { ...padding(), maxZoom: 15, duration: 0.8 });   // the whole trip
+}));
+
+/** A station was picked (pin or list): show its detour, if it has one. */
+function routeFollows(id) {
+  if (!route?.detours.some((d) => d.station_id === id)) return;
+  routeStation = id;
+  if (routeMode === "detour") drawRoute();
+}
 
 function directionsUrl(p) {
   return APPLE ? `https://maps.apple.com/?daddr=${p.lat},${p.lon}`
@@ -601,6 +686,7 @@ function select(id) {
   markers.forEach((m, key) => m.getElement()?.firstElementChild?.classList.toggle("selected", key === id));
   selected = id;
 }
+function pick(id) { select(id); routeFollows(id); }
 
 /** Index of the station that is really the cheapest of the list, or -1: green is earned,
     not given to the first row (a "nearest first" answer starts with the nearest one). */
@@ -611,8 +697,9 @@ function cheapestIndex(points) {
   return priced[0][0] < priced[1][0] ? priced[0][1] : -1;   // a tie has no single cheapest
 }
 
-function showStations(points) {
+function showStations(points, routeData = null) {
   stationLayer.clearLayers(); markers.clear();
+  showRoute(routeData);
   if (!points.length) return;
   const best = cheapestIndex(points);
   points.forEach((p, i) => {
@@ -622,12 +709,14 @@ function showStations(points) {
     const marker = L.marker([p.lat, p.lon], { icon: pin, title: p.name, zIndexOffset: (points.length - i) * 100,
                                               keyboard: true })
       .bindPopup(popupHtml(p), { closeButton: true, autoPanPaddingTopLeft: [isPhone() ? 20 : panel.offsetWidth + 40, 60] })
-      .on("click", () => select(p.station_id));
+      .on("click", () => pick(p.station_id));
     marker.addTo(stationLayer);
     markers.set(p.station_id, marker);
   });
   const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lon]));
+  route?.line.forEach((point) => bounds.extend(point));   // the whole route in view, from A to B
   if (sharedLocation) bounds.extend([sharedLocation.lat, sharedLocation.lon]);
+  answerBounds = bounds;
   map.flyToBounds(bounds, { ...padding(), maxZoom: 15, duration: 0.8 });
 }
 
@@ -636,7 +725,7 @@ function focusStation(p) {
   setTimeout(() => {
     map.flyTo([p.lat, p.lon], 15, { duration: 0.7 });
     markers.get(p.station_id)?.openPopup();
-    select(p.station_id);
+    pick(p.station_id);
   }, isPhone() ? 300 : 0);
 }
 
@@ -700,7 +789,7 @@ function showAnswer(reply) {
       li.appendChild(b); list.appendChild(li);
     });
     div.appendChild(list);
-    showStations(reply.stations);                   // a clarification keeps the last map
+    showStations(reply.stations, reply.route);      // a clarification keeps the last map
   }
 
   if (notes.length || docs.length) {                // sources, small, at the end
@@ -830,6 +919,7 @@ $("reset").addEventListener("click", () => {
   thread.replaceChildren();
   welcome.hidden = false;
   stationLayer.clearLayers(); markers.clear();
+  showRoute(null);
   hint.textContent = sharedLocation ? "A usar a tua localização nas pesquisas «perto de mim»." : "";
   map.closePopup();
   fitPortugal();
@@ -860,6 +950,7 @@ function applyTheme() {
   document.querySelectorAll("[data-theme-choice]").forEach((b) =>
     b.setAttribute("aria-checked", String(b.dataset.themeChoice === choice)));
   vector?.getMaplibreMap()?.setStyle(styleUrl());      // the map follows (once it exists)
+  drawRoute();                                         // the lines take the new blue and casing
 }
 function setTheme(choice) {
   if (choice === "auto") { try { localStorage.removeItem("theme"); } catch { /* private mode */ } }
