@@ -117,9 +117,13 @@ def map_route(model_text: str | None, ev: Evidence, http: httpx.Client | None = 
     routes = [r for r in ev.results if isinstance(r, CheapestOnRouteResult) and r.line]
     if not routes:
         return None
-    route = routes[-1]
+    # The route the answer talks about: the last one with a cited station. An older route
+    # in the Evidence (check_worth_it adds the remembered one) must not be drawn instead:
+    # Viana -> Braganca was drawn under an answer about Viana -> Faro (2026-12-11).
+    cited = _cited(model_text) if model_text else []
+    route = next((r for r in reversed(routes) if any(s.station_id in cited for s in r.results)), routes[-1])
     by_id = {s.station_id: s for s in route.results}
-    order = _cited(model_text) if model_text else list(by_id)
+    order = cited if model_text else list(by_id)
     wanted = [by_id[sid] for sid in order
               if sid in by_id and by_id[sid].lat is not None and (by_id[sid].detour_km or 0) >= MIN_DETOUR_KM]
     wanted = wanted[:MAX_DETOURS]

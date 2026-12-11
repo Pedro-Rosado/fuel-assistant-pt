@@ -612,7 +612,6 @@ let youMarker = null, selected = null;
 let route = null;                     // {line, detours: [{station_id, line}]} from the API
 let routeMode = "direct";             // direct | detour
 let routeStation = null;              // whose detour is drawn
-let answerBounds = null;              // the view of the last answer: the whole route and its pins
 const routeToggle = $("route-toggle");
 
 function drawRoute() {
@@ -642,15 +641,6 @@ function setRouteMode(mode) {
   drawRoute();
 }
 
-/** A detour of a few km is invisible on a 600 km route: zoom to where it leaves the road. */
-function focusDetour() {
-  const detour = route?.detours.find((d) => d.station_id === routeStation) || route?.detours[0];
-  const pin = detour && markers.get(detour.station_id)?.getLatLng();
-  if (!pin) return;
-  const near = detour.line.filter(([lat, lon]) => Math.abs(lat - pin.lat) < 0.12 && Math.abs(lon - pin.lng) < 0.15);
-  map.flyToBounds(L.latLngBounds([pin, ...near]), { ...padding(), maxZoom: 14, duration: 0.8 });
-}
-
 function showRoute(data) {
   route = data?.line?.length ? data : null;
   routeStation = route?.detours[0]?.station_id ?? null;
@@ -658,12 +648,10 @@ function showRoute(data) {
   setRouteMode("direct");
 }
 
-routeToggle.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
-  map.closePopup();
-  setRouteMode(b.dataset.routeMode);
-  if (routeMode === "detour") focusDetour();           // the detour, close up
-  else if (answerBounds) map.flyToBounds(answerBounds, { ...padding(), maxZoom: 15, duration: 0.8 });   // the whole trip
-}));
+// Switching only redraws the lines: the view stays where the user left it, so the
+// two versions can be compared at the same place and zoom.
+routeToggle.querySelectorAll("button").forEach((b) =>
+  b.addEventListener("click", () => setRouteMode(b.dataset.routeMode)));
 
 /** A station was picked (pin or list): show its detour, if it has one. */
 function routeFollows(id) {
@@ -716,7 +704,6 @@ function showStations(points, routeData = null) {
   const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lon]));
   route?.line.forEach((point) => bounds.extend(point));   // the whole route in view, from A to B
   if (sharedLocation) bounds.extend([sharedLocation.lat, sharedLocation.lon]);
-  answerBounds = bounds;
   map.flyToBounds(bounds, { ...padding(), maxZoom: 15, duration: 0.8 });
 }
 

@@ -236,6 +236,7 @@ def run_cheapest_nearby(ctx: AgentContext, place: str | None, fuel: str, radius_
                              order=order)
     ctx.evidence.add(result)
     ctx.last_nearby = result
+    ctx.last_route = None                # "compensa ir la?" now means this search, not an older route
     if not result.results:
         return {"status": "no_stations", "place": located.location.label, "radius_km": result.radius_km,
                 "next": "Say none were found and offer a larger radius (call again with radius_km up to 50)."}
@@ -264,6 +265,8 @@ def run_cheapest_on_route(ctx: AgentContext, destination: str, origin: str | Non
         return _not_found_reply(end, "destination")
     result = cheapest_on_route(ctx.conn, start.location, end.location, fid, client=ctx.dgeg, http=ctx.http)
     ctx.evidence.add(result)
+    if result.results:                   # this route, not an older one, is what "la" means from now on
+        ctx.last_route = result
     if result.status == "unavailable":
         return {"status": "unavailable", "next": "Reply with TYPE: unavailable: the route could not be computed."}
     return {

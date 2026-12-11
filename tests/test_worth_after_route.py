@@ -15,8 +15,8 @@ from decimal import Decimal
 from agent.agent_tools import AgentContext, run_check_worth_it
 from agent.answer import Evidence, render, validate
 from agent.memory import ConversationState, record
-from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, Location, RouteStation,
-                                 WorthItOption, WorthItResult)
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, GeocodeResult, Location,
+                                 RouteStation, WorthItOption, WorthItResult)
 from tests.test_answer import CHEAP, HERE, NEAR, NEARBY
 
 UPDATED = datetime(2026, 12, 7, 10, 5, tzinfo=timezone.utc)
@@ -103,3 +103,29 @@ def test_a_lone_brace_is_rejected_and_good_tags_pass():
     ev.add(NEARBY)
     assert validate("TYPE: answer\nO {station:111}, a {price:111:2101}.", ev) == []
     assert validate("TYPE: answer\nO {station:111}, a {price:111:2101} }", ev)
+
+
+def test_a_new_route_search_replaces_the_remembered_route(monkeypatch):
+    # "compensa?" in the same turn as a new route must use THAT route, not one from an earlier turn
+    import agent.agent_tools as tools
+    older = ROUTE.model_copy(update={"destination": VIANA})
+    monkeypatch.setattr(tools, "_resolve", lambda ctx, place: GeocodeResult(status="found", query=place,
+                                                                           location=FARO if place == "Faro" else VIANA))
+    monkeypatch.setattr(tools, "cheapest_on_route", lambda *args, **kwargs: ROUTE)
+    ctx = AgentContext(conn=None, last_route=older)
+
+    tools.run_cheapest_on_route(ctx, "Faro", "Viana do Castelo", "diesel")
+
+    assert ctx.last_route is ROUTE
+
+
+def test_a_new_nearby_search_forgets_the_remembered_route(monkeypatch):
+    import agent.agent_tools as tools
+    monkeypatch.setattr(tools, "_resolve", lambda ctx, place: GeocodeResult(status="found", query=place,
+                                                                           location=VIANA))
+    monkeypatch.setattr(tools, "cheapest_nearby", lambda *args, **kwargs: NEARBY)
+    ctx = AgentContext(conn=None, last_route=ROUTE)
+
+    tools.run_cheapest_nearby(ctx, "Viana do Castelo", "diesel", 5)
+
+    assert ctx.last_route is None and ctx.last_nearby is NEARBY

@@ -102,3 +102,17 @@ def test_when_openrouteservice_fails_the_direct_route_is_still_drawn():
 
 def test_a_route_without_a_line_draws_nothing():
     assert map_route("TYPE: answer\nO {station:1}.", _evidence(_station(1, 7.6), line=[])) is None
+
+
+def test_the_route_drawn_is_the_one_the_answer_talks_about():
+    # 2026-12-11: an older route (Viana -> Braganca), added again by check_worth_it, was drawn
+    # under an answer about Viana -> Faro
+    http, _ = _fake_ors()
+    ev = _evidence(_station(1, 7.6))                                  # Viana -> Faro, station 1
+    older = [(41.69, -8.83), (41.8, -6.76)]
+    ev.add(CheapestOnRouteResult(status="ok", origin=VIANA, destination=VIANA, fuel_id=2101, unit="litre",
+                                 corridor_km=2, route_km=250, results=[_station(9, 4.2)], line=older))
+
+    route = map_route("TYPE: answer\nO {station:1}.", ev, http=http)
+
+    assert route.line == LINE and [d.station_id for d in route.detours] == [1]
