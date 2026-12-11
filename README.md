@@ -206,8 +206,8 @@ reached the API returns `429` with a message for the user.
   Vector tiles: [OpenFreeMap](https://openfreemap.org/), in the [OpenMapTiles](https://openmaptiles.org/) schema.
   Drawn with [Leaflet](https://leafletjs.com/) and [MapLibre GL JS](https://maplibre.org/); devices
   without WebGL get the standard OpenStreetMap raster tiles.
-- Raw data: the daily DGEG responses and the ERSE PDFs are kept in the Hugging Face
-  dataset [pmrosado/AI-FUEL-PROJECT](https://huggingface.co/datasets/pmrosado/AI-FUEL-PROJECT)
-  (card: `docs/hf-dataset-card.md`).
+- Raw data: the daily DGEG responses and the ERSE PDFs are kept in a private Hugging
+  Face dataset, so every table and every cited passage can be rebuilt from the original
+  files (card: `docs/hf-dataset-card.md`).
 
 This is a personal portfolio project, not affiliated with DGEG, ERSE or any fuel company.
