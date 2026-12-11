@@ -235,3 +235,36 @@ class StationDetails(BaseModel):
     prices: list[FuelPrice]                     # every fuel it sells
     details_as_of: date                         # when these attributes were last confirmed
     attribution: str = "Fonte: DGEG (Direção-Geral de Energia e Geologia)"
+
+
+class ErseChunk(BaseModel):
+    """One passage of an ERSE document (ADR-005). The model cites it as {doc:chunk_id}."""
+
+    chunk_id: int
+    kind: Literal["weekly_report", "explainer", "study"]
+    title: str                                  # the document, with its date or week
+    url: str
+    published_on: date | None
+    period_start: date | None = None            # weekly report: the week it covers
+    period_end: date | None = None
+    heading: str
+    text: str                                   # numbers exactly as printed: answers are checked against it
+    score: float                                # Reciprocal Rank Fusion score (higher = better)
+
+
+class ErseSearchResult(BaseModel):
+    """search_erse (ADR-005).
+
+    status:
+      ok          -> `chunks`, best first
+      no_results  -> nothing in the ERSE documents matches; the agent says so, never answers from memory
+    used_vectors: False when the embedding call failed and only full-text was used.
+    stale:        the latest weekly report is older than 14 days (the weekly job failed).
+    """
+
+    status: Literal["ok", "no_results"]
+    query: str
+    chunks: list[ErseChunk] = Field(default_factory=list)
+    used_vectors: bool = False
+    stale: bool = False
+    latest_week_end: date | None = None

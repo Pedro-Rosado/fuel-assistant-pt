@@ -63,3 +63,17 @@ MAX_CONVERSATION_ID_LEN = 64
 # --- Answer cache (ADR-003): the same first question gets the same answer, no model call
 ANSWER_CACHE_TTL_S = 30 * 60     # = LIVE_CACHE_TTL_S: a cached answer is never older than its prices
 ANSWER_CACHE_LOCATION_DECIMALS = 3   # shared location rounded to ~100 m in the key
+
+# --- Gemini API (ADR-005): embeddings for the ERSE documents, free tier, no card
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIM = 768                  # smaller than the default 3072: same quality ranking, 4x less storage
+EMBED_QUERY_TIMEOUT_S = 3.0      # a user is waiting: past this, search falls back to full-text
+EMBED_BATCH = 100                # texts per batchEmbedContents request
+
+# --- search_erse (ADR-005)
+ERSE_CANDIDATES = 20             # per search method, before fusion
+ERSE_RESULTS = 5                 # passages sent to the model
+ERSE_RRF_K = 60                  # Reciprocal Rank Fusion constant (the usual value)
+ERSE_STALE_DAYS = 14             # a weekly report older than this is flagged in the answer

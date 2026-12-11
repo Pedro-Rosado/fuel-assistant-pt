@@ -2,12 +2,8 @@
 
 import os
 from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
-from dotenv import load_dotenv
-
-# Load a local .env when present. In GitHub Actions there is none, so the
-# repository secrets (real environment variables) are used instead.
-load_dotenv()
 
 # --- DGEG API ----------------------------------------------------------------
 BASE_URL = "https://precoscombustiveis.dgeg.gov.pt/api/PrecoComb"
@@ -26,6 +22,17 @@ CLOSE_AFTER_DAYS = 30      # closed = absent from the API for 30 consecutive day
 DETAIL_ROTATION_DAYS = 7   # every station's details are refreshed once a week
 MIN_ROWS_RATIO = 0.8       # quality gate versus the last successful run
 MAX_DETAIL_CALLS = int(os.getenv("MAX_DETAIL_CALLS", "5000"))
+
+# --- ERSE documents (ADR-005) -----------------------------------------------------
+ERSE_LISTING_URL = ("https://www.erse.pt/combustiveis-e-gpl/supervisao-do-mercado/"
+                    "supervisao-dos-precos-de-combustiveis/")
+ERSE_BASE_URL = "https://www.erse.pt"
+# Reads the breakdown chart (an image) of the weekly report. Any Gemini model that
+# reads PDFs and is free for this key; check with: python -m agent.embeddings
+ERSE_VISION_MODEL = os.getenv("ERSE_VISION_MODEL", "gemini-3.5-flash")
+# Hand transcriptions of answers printed as images; found from the repository root,
+# whatever folder the command runs from.
+ERSE_DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "erse"
 
 # --- Destinations ------------------------------------------------------------
 DATABASE_URL = os.getenv("DATABASE_URL")

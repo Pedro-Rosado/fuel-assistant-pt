@@ -1,0 +1,42 @@
+# Weekly ERSE report for retrieval (ADR-005).
+# ERSE publishes the report on Mondays; the Tuesday run covers a late publication
+# (a report already loaded is skipped by its sha256, so a second run changes nothing).
+# Secrets:   DATABASE_URL, HF_TOKEN, GEMINI_API_KEY
+# Variables: HF_REPO_ID
+name: erse-weekly
+
+on:
+  schedule:
+    - cron: "41 15 * * 1"        # Monday 15:41 UTC
+    - cron: "41 8 * * 2"         # Tuesday 08:41 UTC
+  workflow_dispatch: {}          # manual run: Actions -> erse-weekly -> Run workflow
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erse-weekly
+  cancel-in-progress: false
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt   # pypdfium2, huggingface_hub
+
+      - name: Load the latest weekly report
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_REPO_ID: ${{ vars.HF_REPO_ID }}
+        run: python -m ingestion.erse

@@ -3,6 +3,7 @@
 polars>=1.0                  # ingestion
 pyarrow>=16                  # ingestion: raw layer (parquet)
 huggingface_hub>=0.24        # ingestion: raw layer upload
+pypdfium2>=4.30              # ingestion: ERSE PDFs (ADR-005)
 langchain-ollama>=1.2        # MODEL_PROFILE=local
 tiktoken>=0.7                # python -m agent.token_budget
 uvicorn>=0.30                # uvicorn server.main:app --reload

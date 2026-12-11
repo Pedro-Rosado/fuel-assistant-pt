@@ -3,6 +3,7 @@
 Layout in the dataset repo:
     raw/prices/date=YYYY-MM-DD/prices.parquet     one row per station x fuel
     raw/details/date=YYYY-MM-DD/details.parquet   one row per detail call
+    raw/erse/<kind>/<sha256[:12]>-<file name>.pdf  ERSE documents as downloaded (ADR-005)
 
 Values are kept exactly as DGEG published them (reuse terms ask for a faithful
 reproduction, the DGEG as source and the last-update timestamp).
@@ -73,4 +74,17 @@ def upload_raw(run_day: date, fetched_at: datetime,
             folder_path=tmp,
             commit_message=f"Raw DGEG snapshot {run_day}",
         )
+    return True
+
+
+def upload_document(kind: str, file_name: str, sha256: str, data: bytes) -> bool:
+    """Keep an ERSE PDF as downloaded, so every chunk can be rebuilt from it (ADR-005)."""
+    if not (config.HF_REPO_ID and config.HF_TOKEN):
+        log.info("HF_REPO_ID/HF_TOKEN not set; skipping the ERSE PDF upload")
+        return False
+    api = HfApi(token=config.HF_TOKEN)
+    api.create_repo(config.HF_REPO_ID, repo_type="dataset", private=True, exist_ok=True)
+    api.upload_file(path_or_fileobj=data, path_in_repo=f"raw/erse/{kind}/{sha256[:12]}-{file_name}",
+                    repo_id=config.HF_REPO_ID, repo_type="dataset",
+                    commit_message=f"Raw ERSE {kind}: {file_name}")
     return True
