@@ -46,9 +46,9 @@ cited number in an answer is checked against the tool results before the user se
   missed became deterministic rules instead (validator rule 7, ADR-004).
 - **Zero hosting cost.** The API runs on Vercel Hobby, the page on GitHub Pages, the data
   on Neon Postgres (PostGIS and pgvector), the raw layer on Hugging Face, embeddings on
-  the Gemini free tier and traces on Langfuse Cloud. None of them needs a payment card.
-  A per-IP limit and a global daily cap protect the free quotas; when the cap is
-  reached, only cached answers are served (ADR-007).
+  the Gemini free tier, map tiles from OpenFreeMap and traces on Langfuse Cloud. None of
+  them needs a payment card. A per-IP limit and a global daily cap protect the free
+  quotas; when the cap is reached, only cached answers are served (ADR-007).
 
 ## Architecture
 
@@ -65,7 +65,7 @@ flowchart LR
     ING --> PG[(Neon Postgres + PostGIS + pgvector<br/>stations SCD2, change-only prices,<br/>ERSE passages)]
     EING --> PG
 
-    U[Browser<br/>GitHub Pages + Leaflet] -->|POST /chat| API[FastAPI on Vercel]
+    U[Browser<br/>GitHub Pages, Leaflet + MapLibre] -->|POST /chat| API[FastAPI on Vercel]
     API --> LIM{limits<br/>per IP / global}
     LIM --> CACHE{answer cache}
     CACHE -->|miss| AG[LangChain agent<br/>model ladder]
@@ -89,9 +89,10 @@ flowchart LR
 | `agent/` | The assistant: tools (including the hybrid ERSE search), prompts, model ladder (`models.yaml`), embeddings, conversation memory, answer cache |
 | `agent/answer/` | Evidence from tool results, tag and citation validator, presentation rules, renderer, deterministic fallback, map points |
 | `server/` | FastAPI app: `/chat`, `/health`, limits, request schemas, Langfuse tracing |
-| `web/` | The chat page with the map (static, published to GitHub Pages) |
+| `web/` | The chat page with the map (one static file, published to GitHub Pages) |
 | `evals/` | Evaluation questions, checks, LLM judge, labelling and calibration CLIs, reports |
 | `docs/adr/` | Architecture Decision Records |
+| `docs/hf-dataset-card.md` | The card of the Hugging Face raw-layer dataset |
 | `tests/` | Unit tests (pytest) |
 | `app.py`, `vercel.json`, `.python-version` | Vercel entrypoint and settings |
 
@@ -201,6 +202,12 @@ reached the API returns `429` with a message for the user.
 - Taxes, Preço Eficiente and price formation: [ERSE, Entidade Reguladora dos Serviços Energéticos](https://www.erse.pt/).
   Answers that use them cite the document, its date and its link.
 - Routes: [openrouteservice](https://openrouteservice.org/).
-- Maps: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via [Leaflet](https://leafletjs.com/).
+- Map data: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+  Vector tiles: [OpenFreeMap](https://openfreemap.org/), in the [OpenMapTiles](https://openmaptiles.org/) schema.
+  Drawn with [Leaflet](https://leafletjs.com/) and [MapLibre GL JS](https://maplibre.org/); devices
+  without WebGL get the standard OpenStreetMap raster tiles.
+- Raw data: the daily DGEG responses and the ERSE PDFs are kept in the Hugging Face
+  dataset [pmrosado/AI-FUEL-PROJECT](https://huggingface.co/datasets/pmrosado/AI-FUEL-PROJECT)
+  (card: `docs/hf-dataset-card.md`).
 
 This is a personal portfolio project, not affiliated with DGEG, ERSE or any fuel company.
