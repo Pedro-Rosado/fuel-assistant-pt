@@ -2,9 +2,9 @@
 
 An AI assistant for fuel prices in mainland Portugal. Ask in plain Portuguese where the
 cheapest fuel is near a place or along a route, whether a cheaper station is worth the
-drive, or whether a station is open now. Answers come from official DGEG data, and every
-price, distance and time in an answer is checked against the tool results before the
-user sees it.
+drive, whether a station is open now, or how much of the price is tax. Prices come from
+official DGEG data, explanations from ERSE documents, and every price, distance, time and
+cited number in an answer is checked against the tool results before the user sees it.
 
 **Live demo:** https://pedro-rosado.github.io/fuel-assistant-pt/ · **API:** https://fuel-assistant-pt.vercel.app/health
 
@@ -12,6 +12,7 @@ user sees it.
 > "Gasolina 95 de Coimbra para Lisboa"
 > "Compensa ir a Santo Tirso atestar 50 litros?"
 > "A BP da Circunvalação está aberta?"
+> "Quanto do preço do gasóleo são impostos?"
 
 ## What makes it different
 
@@ -24,17 +25,30 @@ user sees it.
   rung is a chain of providers (Groq, OpenRouter): a quota error or a timeout moves the
   same request to the next provider. Models are changed in `agent/models.yaml`, never in
   code (ADR-003).
-- **Few, coarse tools.** Four tools that each do a whole job: find the cheapest stations
+- **Cited answers about taxes and price formation (RAG).** Questions such as "o que é o
+  ISP?" are answered only from ERSE documents: the ERSExplica explainer and the latest
+  weekly price-supervision report, loaded every Monday. Search is hybrid: Postgres
+  full-text with an IDF ranking, plus `gemini-embedding-001` vectors in pgvector, fused
+  with Reciprocal Rank Fusion; if the embedding call fails, full-text answers alone. The
+  model cites a passage with `{doc:ID}`, and **every number in that sentence must be
+  printed in the cited passage**: a computed or remembered figure is rejected. Sources
+  are listed with their date, and an out-of-date weekly report is flagged (ADR-005).
+- **Few, coarse tools.** Five tools that each do a whole job: find the cheapest stations
   nearby, find the cheapest stations on a route (with detour), check whether a cheaper
-  station is worth the drive, and get one station's details. Location is resolved inside
-  the tools, against a gazetteer and the station data (ADR-002).
-- **Measured, not assumed.** An evaluation suite of 30 questions with deterministic checks
-  and an LLM judge. Judge scores only count for a criterion once they agree with blind
-  human labels (Cohen's kappa ≥ 0.8 on at least 30 labels) (ADR-006).
+  station is worth the drive, get one station's details, and search the ERSE documents.
+  Location is resolved inside the tools, against a gazetteer and the station data (ADR-002).
+- **Measured, not assumed.** An evaluation suite of 38 questions, each run 3 times, with
+  deterministic checks (type, tools, arguments, tags, cited document) and an LLM judge.
+  The judge was calibrated against 36 human-reviewed labels: its agreement stayed below
+  the 0.8 threshold on all four criteria (Cohen's kappa 0.00 to 0.75), so for now it is
+  reported for information and only the deterministic checks decide pass or fail. A
+  criterion starts to count once its kappa reaches 0.8 (ADR-006). The cases the judge
+  missed became deterministic rules instead (validator rule 7, ADR-004).
 - **Zero hosting cost.** The API runs on Vercel Hobby, the page on GitHub Pages, the data
-  on Neon Postgres, the raw layer on Hugging Face and traces on Langfuse Cloud. None of
-  them needs a payment card. A per-IP limit and a global daily cap protect the free
-  quotas; when the cap is reached, only cached answers are served (ADR-007).
+  on Neon Postgres (PostGIS and pgvector), the raw layer on Hugging Face, embeddings on
+  the Gemini free tier and traces on Langfuse Cloud. None of them needs a payment card.
+  A per-IP limit and a global daily cap protect the free quotas; when the cap is
+  reached, only cached answers are served (ADR-007).
 
 ## Architecture
 
@@ -44,14 +58,20 @@ flowchart LR
         DGEG[(DGEG API)] --> ING[ingestion.run]
         ING --> HF[(Hugging Face<br/>raw payloads)]
     end
-    ING --> PG[(Neon Postgres + PostGIS<br/>stations SCD2, change-only prices)]
+    subgraph Weekly["Mondays (GitHub Actions)"]
+        ERSE[(ERSE weekly report PDF)] --> EING[ingestion.erse<br/>extract, chart by vision, embed]
+        EING --> HF
+    end
+    ING --> PG[(Neon Postgres + PostGIS + pgvector<br/>stations SCD2, change-only prices,<br/>ERSE passages)]
+    EING --> PG
 
     U[Browser<br/>GitHub Pages + Leaflet] -->|POST /chat| API[FastAPI on Vercel]
     API --> LIM{limits<br/>per IP / global}
     LIM --> CACHE{answer cache}
     CACHE -->|miss| AG[LangChain agent<br/>model ladder]
-    AG --> TOOLS[4 tools]
+    AG --> TOOLS[5 tools]
     TOOLS --> PG
+    TOOLS --> GEM[(Gemini<br/>embeddings)]
     TOOLS --> LIVE[(DGEG live prices)]
     TOOLS --> ORS[(openrouteservice<br/>routes)]
     AG --> VAL[validator + renderer]
@@ -63,10 +83,11 @@ flowchart LR
 
 | Path | What it holds |
 |---|---|
-| `ingestion/` | Daily collection: DGEG client, quality gate, SCD2 load, raw layer upload |
-| `db/` | Idempotent SQL: schema, places gazetteer, conversation memory, answer cache, usage |
-| `agent/` | The assistant: tools, prompts, model ladder (`models.yaml`), conversation memory, answer cache |
-| `agent/answer/` | Evidence from tool results, tag validator, renderer, deterministic fallback, map points |
+| `ingestion/` | Daily DGEG collection (client, quality gate, SCD2 load, raw layer upload) and the weekly ERSE load (PDF extraction, chart read by vision, embeddings) |
+| `db/` | Idempotent SQL: schema, places gazetteer, conversation memory, answer cache, usage, ERSE passages |
+| `data/erse/` | Hand-made transcriptions of ERSE content the PDF extraction cannot read |
+| `agent/` | The assistant: tools (including the hybrid ERSE search), prompts, model ladder (`models.yaml`), embeddings, conversation memory, answer cache |
+| `agent/answer/` | Evidence from tool results, tag and citation validator, presentation rules, renderer, deterministic fallback, map points |
 | `server/` | FastAPI app: `/chat`, `/health`, limits, request schemas, Langfuse tracing |
 | `web/` | The chat page with the map (static, published to GitHub Pages) |
 | `evals/` | Evaluation questions, checks, LLM judge, labelling and calibration CLIs, reports |
@@ -82,15 +103,15 @@ flowchart LR
 | [002](docs/adr/ADR-002-location-distance-and-live-prices.md) | Location resolution, distance, "is it worth the detour?", live prices | accepted |
 | [003](docs/adr/ADR-003-models-and-router.md) | Models and router: ladder of open models, provider fallback chain | accepted |
 | [004](docs/adr/ADR-004-answer-format-and-grounding-validator.md) | Answer format (tags rendered from tool results) and grounding validator | accepted |
-| 005 | ERSE document retrieval (hybrid search, reranking, citations) | to write |
+| [005](docs/adr/ADR-005-erse-document-retrieval.md) | ERSE document retrieval: hybrid search, citations with checked numbers | accepted |
 | [006](docs/adr/ADR-006-evaluation-strategy.md) | Evaluation: deterministic checks, calibrated LLM judge, repetitions | accepted |
 | [007](docs/adr/ADR-007-deployment-and-api-protection.md) | Deployment (Vercel + GitHub Pages), API protection, observability | accepted |
 | 008 | MCP server exposing the assistant's tools | to write |
 
 ## Run it locally
 
-Requirements: Python 3.14, a Postgres database with PostGIS (a free Neon branch works),
-and free API keys for Groq, OpenRouter and openrouteservice.
+Requirements: Python 3.14, a Postgres database with PostGIS and pgvector (a free Neon
+branch works), and free API keys for Groq, OpenRouter, openrouteservice and Gemini.
 
 ```bash
 python -m venv .venv
@@ -103,6 +124,10 @@ for f in db/0*.sql; do psql "$DATABASE_URL" -f "$f"; done
 
 # Load today's data
 python -m ingestion.run
+
+# Load the ERSE documents: the explainer once, then the latest weekly report
+python -m ingestion.erse --url https://www.erse.pt/media/ufnnnqen/ersexplica_combustiveis.pdf --kind explainer
+python -m ingestion.erse
 ```
 
 Create a `.env` file in the project root (it is gitignored; never commit it):
@@ -113,6 +138,7 @@ Create a `.env` file in the project root (it is gitignored; never commit it):
 | `GROQ_API_KEY` | the assistant | free tier |
 | `OPENROUTER_API_KEY` | the assistant | free models only |
 | `ORS_API_KEY` | routes | openrouteservice, free tier |
+| `GEMINI_API_KEY` | ERSE search | embeddings and the weekly report's chart; free tier, no card. Without it, ERSE search uses full-text only |
 | `MODEL_PROFILE` | optional | `production` (default) or `local` (Ollama) |
 | `HF_REPO_ID`, `HF_TOKEN` | ingestion | raw layer upload; skipped if unset |
 | `CORS_ORIGINS` | server | comma-separated origins allowed to call the API |
@@ -141,7 +167,8 @@ python -m http.server 8080 -d web                # in a second terminal
 ```bash
 python -m pytest -q                              # unit tests
 
-python -m evals.run --pause 15                   # live suite: 30 questions, free quotas (15-25 min)
+python -m evals.run --pause 15                   # live suite: 38 questions, free quotas (20-30 min)
+python -m evals.run --only erse                  # only the ERSE questions
 python -m evals.run --repeat 3 --baseline "…"    # a baseline, each question 3 times
 python -m evals.label <run_id>                   # blind human labels for judge calibration
 python -m evals.calibrate                        # agreement between judge and labels
@@ -161,7 +188,8 @@ the providers' load.
 ```
 
 Returns `{type, text, options, stations, question, cached}`: `type` is `answer`,
-`clarification` or `unavailable`; `options` are the buttons for a clarification;
+`clarification`, `refusal` or `unavailable`; `text` is Markdown, with the sources (DGEG,
+ERSE with links) at the end; `options` are the buttons for a clarification;
 `stations` are the cited stations with coordinates and price for the map. When a limit is
 reached the API returns `429` with a message for the user.
 
@@ -170,7 +198,9 @@ reached the API returns `429` with a message for the user.
 - Fuel prices and stations: [DGEG, Direção-Geral de Energia e Geologia](https://precoscombustiveis.dgeg.gov.pt/).
   Prices are published by the stations themselves; the assistant shows when each price
   was last updated.
+- Taxes, Preço Eficiente and price formation: [ERSE, Entidade Reguladora dos Serviços Energéticos](https://www.erse.pt/).
+  Answers that use them cite the document, its date and its link.
 - Routes: [openrouteservice](https://openrouteservice.org/).
 - Maps: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via [Leaflet](https://leafletjs.com/).
 
-This is a personal portfolio project, not affiliated with DGEG or any fuel company.
+This is a personal portfolio project, not affiliated with DGEG, ERSE or any fuel company.
