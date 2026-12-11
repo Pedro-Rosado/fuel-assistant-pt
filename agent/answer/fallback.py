@@ -6,8 +6,11 @@ from __future__ import annotations
 
 from agent.answer.evidence import Evidence
 from agent.answer.render import FinalAnswer, render
-from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, StationDetails,
-                                 WorthItResult)
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseSearchResult,
+                                 StationDetails, WorthItResult)
+
+FALLBACK_PASSAGES = 3          # ERSE passages quoted when no model answer passed the validator
+PASSAGE_CHARS = 280
 
 
 def _lines(header: str, rows: list[str]) -> str:
@@ -26,6 +29,14 @@ def _template(ev: Evidence) -> str:
 
     # The last result that holds stations decides the template.
     for result in reversed(ev.results):
+        if isinstance(result, ErseSearchResult) and result.chunks:
+            rows = []
+            for chunk in result.chunks[:FALLBACK_PASSAGES]:        # the passages themselves, cut at a word
+                text = chunk.text if len(chunk.text) <= PASSAGE_CHARS else \
+                    chunk.text[:PASSAGE_CHARS].rsplit(" ", 1)[0] + "…"
+                rows.append(f"{text} {{doc:{chunk.chunk_id}}}")
+            return "TYPE: answer\n" + _lines("Encontrei isto nos documentos da ERSE:", rows)
+
         if isinstance(result, WorthItResult) and result.options:
             rows = [f"{{worth:{o.station.station_id}}}." for o in result.options]   # the tag names the station
             ref = result.reference.station_id

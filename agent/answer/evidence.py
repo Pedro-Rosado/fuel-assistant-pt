@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from datetime import datetime
 
-from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, FindStationResult,
-                                 GeocodeResult, LivePricesResult, StationDetails, WorthItOption,
-                                 WorthItResult)
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseChunk, ErseSearchResult,
+                                 FindStationResult, GeocodeResult, LivePricesResult, StationDetails,
+                                 WorthItOption, WorthItResult)
 
 
 @dataclass
@@ -50,6 +50,7 @@ class Evidence:
     worth: dict[int, WorthFact] = field(default_factory=dict)
     hours: dict[int, tuple[str | None, bool | None]] = field(default_factory=dict)
     services: dict[int, list[str]] = field(default_factory=dict)
+    docs: dict[int, ErseChunk] = field(default_factory=dict)         # ERSE passages by chunk_id (ADR-005)
 
     # Signals for the response type and the fallback
     ambiguous: list[str] = field(default_factory=list)               # options to offer
@@ -59,6 +60,7 @@ class Evidence:
     used_osm: bool = False
     used_ors: bool = False
     used_snapshot: bool = False
+    erse_stale: bool = False                                         # the weekly report is over 14 days old
     results: list = field(default_factory=list)                      # raw, in call order (fallback)
 
     # ------------------------------------------------------------------
@@ -141,6 +143,11 @@ class Evidence:
                     reference_name=result.reference.station_name, origin_label=result.origin.label,
                     origin_is_user=result.origin.source == "shared")
 
+        elif isinstance(result, ErseSearchResult):
+            for chunk in result.chunks:
+                self.docs[chunk.chunk_id] = chunk
+            self.erse_stale |= result.stale
+
         elif isinstance(result, StationDetails):
             self._station(result.station_id, name=result.name, brand=result.brand, address=result.address,
                           locality=result.locality, municipality=result.municipality, lat=result.lat, lon=result.lon)
@@ -151,8 +158,8 @@ class Evidence:
 
     @property
     def has_data(self) -> bool:
-        """True when at least one station fact is known."""
-        return bool(self.stations)
+        """True when at least one station fact or ERSE passage is known."""
+        return bool(self.stations or self.docs)
 
 
 def _num(value: float | Decimal, decimals: int) -> str:

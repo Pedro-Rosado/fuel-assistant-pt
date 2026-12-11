@@ -33,14 +33,14 @@ from pydantic import BaseModel
 from agent import config
 from agent.answer import Evidence, FinalAnswer
 from agent.answer.validate import TAG
-from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, FindStationResult,
+from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseSearchResult, FindStationResult,
                                  GeocodeResult, LivePricesResult, StationDetails, WorthItResult)
 from agent.tools.text import fold
 
 # Every type a tool can put in Evidence.results, by name: the JSON says which one to rebuild.
 _RESULT_TYPES: dict[str, type[BaseModel]] = {cls.__name__: cls for cls in (
     GeocodeResult, FindStationResult, LivePricesResult, CheapestNearbyResult,
-    CheapestOnRouteResult, WorthItResult, StationDetails)}
+    CheapestOnRouteResult, WorthItResult, StationDetails, ErseSearchResult)}
 
 _NOT_WORD = re.compile(r"[^\w]+")
 

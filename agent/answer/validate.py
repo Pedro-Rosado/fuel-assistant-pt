@@ -14,25 +14,61 @@ TYPES = ("answer", "clarification", "refusal", "unavailable")
 TAG = re.compile(r"\{([a-z]+):([^{}]*)\}")
 _TYPE_LINE = re.compile(r"^\s*TYPE:\s*([a-z_]+)\s*$", re.IGNORECASE)
 
-# Facts typed by hand outside tags: money, distances, durations, volumes, clock times.
+# Facts typed by hand outside tags: money, distances, durations, volumes, percentages
+# (ADR-005: shares and tax rates come from ERSE passages), clock times.
 _FREE_FACT = re.compile(
-    r"(\d+(?:[.,]\d+)?\s*(?:€|eur\b|euros?\b|cêntimos?\b|km\b|min\b|minutos?\b|litros?\b|l\b|l/100))"
+    r"(\d+(?:[.,]\d+)?\s*(?:€|eur\b|euros?\b|cêntimos?\b|cênt\.?|%|km\b|min\b|minutos?\b|litros?\b|l\b|l/100))"
     r"|(\b\d{1,2}[:h]\d{2}\b)",
     re.IGNORECASE,
 )
 
 # Tag kind -> number of ids it takes
 _TAG_ARITY = {"station": 1, "price": 2, "distance": 1, "detour": 1, "worth": 1,
-              "hours": 1, "services": 1, "address": 1}
+              "hours": 1, "services": 1, "address": 1, "doc": 1}
 _FACT_TAGS = {"price", "distance", "detour", "worth", "hours"}
 
 # Conversation memory keeps past answers WITHOUT facts: each tag becomes a placeholder.
 # Defined here (not in render.py) so the validator can reject a model that copies them.
 PLACEHOLDERS = {"price": "[preço]", "distance": "[distância]", "detour": "[desvio]", "worth": "[poupança]",
-                "hours": "[horário]", "services": "[serviços]", "address": "[morada]"}
+                "hours": "[horário]", "services": "[serviços]", "address": "[morada]", "doc": "[ERSE]"}
 # Any [bracketed text]: our placeholders, or ones the model invents by imitation
 # ("[avaliação de compensação]"). Markdown links "[text](url)" are not matched.
 _BRACKETS = re.compile(r"\[[^\[\]\n]{1,60}\](?!\()")
+
+
+# --- ERSE citations (ADR-005) -------------------------------------------------
+# A sentence ends at . ! ? followed by a space and a capital (or a tag), or at a line break.
+# Decimal commas and "n.º 562-A" never split a sentence.
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZÀ-Ú{«\"])|\n+")
+# Any number as written: 46,819 / 0.43160 / 23 / 562-A/2026/1 (the parts are checked one by one)
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _numbers(text: str) -> set[str]:
+    """Numbers in a canonical form: decimal comma, as Portuguese documents print them."""
+    return {n.replace(".", ",") for n in _NUMBER.findall(text)}
+
+
+def _cited_sentences(body: str) -> list[tuple[str, list[int]]]:
+    """(sentence, chunk ids it cites) for every sentence with a {doc:ID} tag."""
+    found = []
+    for sentence in _SENTENCE_END.split(body):
+        ids = [int(raw) for kind, raw in TAG.findall(sentence) if kind == "doc" and raw.strip().isdigit()]
+        if ids:
+            found.append((sentence, ids))
+    return found
+
+
+def _doc_number_errors(body: str, ev: Evidence) -> list[str]:
+    """Rule 7 of ADR-005: in a sentence citing {doc:ID}, every number must be printed in the
+    cited passage(s). Numbers the model computed or remembered are rejected."""
+    errors = []
+    for sentence, ids in _cited_sentences(body):
+        source = set().union(*(_numbers(ev.docs[i].text + " " + ev.docs[i].heading) for i in ids if i in ev.docs))
+        for number in sorted(_numbers(TAG.sub(" ", sentence)) - source):
+            errors.append(f"'{number}' is not in the cited ERSE passage {[f'doc:{i}' for i in ids]}: "
+                          "copy numbers exactly as the passage prints them, never compute them")
+    return errors
 
 
 def split_type(text: str) -> tuple[str | None, str]:
@@ -61,6 +97,7 @@ def _check_tag(kind: str, args: list[str], ev: Evidence) -> str | None:
         "hours": sid in ev.hours,
         "services": sid in ev.services,
         "address": bool(ev.stations.get(sid, {}).get("address")),
+        "doc": sid in ev.docs,
     }[kind]
     if not known:
         return f"tag {{{kind}:{':'.join(args)}}} refers to data no tool returned in this turn"
@@ -85,9 +122,15 @@ def validate(text: str, ev: Evidence) -> list[str]:
         if reason:
             errors.append(reason)
 
-    # Rule 2: no facts typed by hand outside tags
-    for match in _FREE_FACT.finditer(TAG.sub(" ", body)):
+    # Rule 2: no facts typed by hand outside tags. A sentence citing an ERSE passage may
+    # type numbers, but only those printed in that passage (ADR-005).
+    cited = _cited_sentences(body)
+    uncited = body
+    for sentence, _ in cited:
+        uncited = uncited.replace(sentence, " ")
+    for match in _FREE_FACT.finditer(TAG.sub(" ", uncited)):
         errors.append(f"'{match.group(0).strip()}' is typed by hand; use a tag instead")
+    errors += _doc_number_errors(body, ev)
 
     # Rule 5: placeholders copied (or imitated) from the conversation history are not facts
     for match in _BRACKETS.finditer(body):
@@ -107,6 +150,9 @@ def validate(text: str, ev: Evidence) -> list[str]:
     if rtype == "unavailable" and not ev.unavailable:
         errors.append("TYPE unavailable, but no tool reported unavailable data")
     if rtype == "answer" and not tags and ev.has_data:
-        errors.append("TYPE answer with tool data but no tags: cite the stations with tags")
+        errors.append("TYPE answer with tool data but no tags: cite the stations with tags"
+                      + (", and the ERSE passages with {doc:ID}" if ev.docs else ""))
+    if rtype == "answer" and ev.docs and not ev.stations and "doc" not in kinds:
+        errors.append("TYPE answer from search_erse must cite at least one passage with {doc:ID}")
 
     return errors

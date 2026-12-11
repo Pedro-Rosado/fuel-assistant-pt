@@ -10,8 +10,13 @@ from agent.prompts import SYSTEM_PROMPT
 EXAMPLES = re.findall(r"(TYPE: \w+\n.+?)(?:\n\n|\Z)", SYSTEM_PROMPT.split("# Examples")[1], re.S)
 
 
+# {doc:ID} reaches the prompt with the search_erse tool (ADR-005, stage 4); until then the
+# model cannot get a passage to cite, so the tag is not taught.
+NOT_YET_IN_PROMPT = {"doc"}
+
+
 def test_every_tag_kind_is_documented():
-    for kind in _TAG_ARITY:
+    for kind in set(_TAG_ARITY) - NOT_YET_IN_PROMPT:
         assert "{" + kind + ":" in SYSTEM_PROMPT, f"tag {kind} missing from the prompt"
 
 

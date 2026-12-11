@@ -51,7 +51,7 @@ models do not support it. So the design cannot depend on it.
    | `{price:<station_id>:<fuel_id>}` | "**1,919 €/l** (DGEG, atualizado 07/12 às 23:05)" |
    | `{distance:<station_id>}` | "4,0 km em linha reta" or "ao km 12,3 do percurso" |
    | `{detour:<station_id>}` | "+4,0 km, +9 min de desvio" |
-   | `{worth:<station_id>}` | "poupas **3,81 €** líquidos face ao **GALP X** (o mais perto de Matosinhos), mais 6 min de caminho (ida e volta); contas com 40 l e 6,5 l/100 km (valores assumidos)" |
+   | `{worth:<station_id>}` | "Compensa ir ao **PRIO Y**: poupas **3,81 €** líquidos face ao **GALP X** (o mais perto de Matosinhos), mais 6 min de caminho (ida e volta); contas com 40 l e 6,5 l/100 km (valores assumidos)", a whole sentence written alone |
    | `{hours:<station_id>}` | "07:00-23:00 (aberto agora)" |
    | `{services:<station_id>}` | "WC, Cafetaria" or "nenhum serviço registado na DGEG" |
    | `{address:<station_id>}` | "Estrada da Circunvalação, 12033, Porto" |
@@ -66,8 +66,11 @@ models do not support it. So the design cannot depend on it.
      never by the model, and only for the kinds of facts actually shown.
 3. **The validator rejects an answer when:**
    1. a tag refers to a record that no tool returned in this turn;
-   2. a number with a unit (€, €/l, km, min, l, l/100) or a clock time (23:00)
-      appears outside a tag;
+   2. a number with a unit (€, €/l, cênt., %, km, min, l, l/100) or a clock time (23:00)
+      appears outside a tag. Exception (ADR-005): a sentence that cites an ERSE passage
+      with `{doc:ID}` may type numbers, but every number in it must be printed in the
+      cited passage ("0,43160" and "0.43160" count as the same); a number the model
+      computed or converted is rejected;
    3. the type is inconsistent:
       - `clarification` when the tools returned a clear result (asking is allowed
         when a result is ambiguous, an input is missing, or before any search);
@@ -81,6 +84,14 @@ models do not support it. So the design cannot depend on it.
       are not affected;
    6. **`answer` with no tool call in this turn:** earlier answers are not data. A
       model once answered "compensa" from memory, with no tool at all.
+   7. **the text reads badly once the tags are filled in** (`agent/answer/style.py`,
+      checked after rules 1-6): `|` separators or tables; a station name typed next to
+      its `{station}` tag; the same words twice in a row ("+6 min de desvio de desvio");
+      a doubled preposition ("a ao km 2,5"); a sentence that starts in lowercase; a
+      `{worth}` tag inside a sentence (it is a whole sentence that names the station,
+      written alone: `{worth:ID}.`). Added on 2026-12-11: the first judge calibration
+      (ADR-006) showed that the LLM judge passes this broken text, so it is checked
+      deterministically instead.
 
    Errors are written for the model ("tag {price:1:2101} refers to data no tool
    returned in this turn"), so a retry can fix them.

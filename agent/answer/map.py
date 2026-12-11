@@ -26,9 +26,12 @@ class MapPoint(BaseModel):
 
 
 def _cited(text: str) -> list[int]:
-    """Station ids in the order the tags first mention them: every tag starts with one."""
+    """Station ids in the order the tags first mention them: every station tag starts with one.
+    {doc:ID} cites an ERSE passage, not a station: its id must never put a station on the map."""
     ids: list[int] = []
-    for _, raw in TAG.findall(text):
+    for kind, raw in TAG.findall(text):
+        if kind == "doc":
+            continue
         first = raw.split(":")[0].strip()
         if first.isdigit() and int(first) not in ids:
             ids.append(int(first))

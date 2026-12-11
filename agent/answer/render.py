@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from agent.answer.evidence import Evidence, PriceFact, WorthFact, _num
+from agent.tools.schemas import ErseChunk
 from agent.answer.validate import PLACEHOLDERS, TAG, split_type
 from ingestion.config import LOCAL_TZ
 
@@ -17,6 +18,7 @@ SOURCE_DGEG = "Fonte dos preços e postos: DGEG (Direção-Geral de Energia e Ge
 SOURCE_SNAPSHOT = "Alguns preços são da última recolha diária da DGEG (não confirmados em direto)."
 SOURCE_OSM = "Localização: © OpenStreetMap contributors."
 SOURCE_ORS = "Distâncias por estrada: © openrouteservice.org by HeiGIT."
+SOURCE_STALE = "(pode estar desatualizado: o último relatório semanal da ERSE tem mais de 14 dias)"
 
 
 @dataclass
@@ -99,9 +101,30 @@ def _address(ev: Evidence, sid: int) -> str:
     return ", ".join(p.strip() for p in (s.get("address"), s.get("locality")) if p and p.strip())
 
 
-def _replace(ev: Evidence, kind: str, raw: str) -> str:
+def _doc_label(chunk: ErseChunk) -> str:
+    """How a cited ERSE document is named in the sources: title, date, link (ADR-005)."""
+    when = "" if chunk.kind == "weekly_report" or not chunk.published_on else \
+        f", publicado a {chunk.published_on:%d/%m/%Y}"
+    return f"{chunk.title}{when}: {chunk.url}"
+
+
+def doc_numbers(body: str, ev: Evidence) -> dict[int, int]:
+    """chunk_id -> reference number, one number per DOCUMENT, in order of first citation:
+    two passages of the same report are both "[1]"."""
+    by_document: dict[str, int] = {}
+    numbers: dict[int, int] = {}
+    for kind, raw in TAG.findall(body):
+        if kind == "doc" and int(raw) in ev.docs:
+            chunk = ev.docs[int(raw)]
+            numbers[chunk.chunk_id] = by_document.setdefault(chunk.url, len(by_document) + 1)
+    return numbers
+
+
+def _replace(ev: Evidence, kind: str, raw: str, refs: dict[int, int] | None = None) -> str:
     ids = [int(a) for a in raw.split(":")]
     sid = ids[0]
+    if kind == "doc":
+        return f"[{(refs or {}).get(sid, 1)}]"
     if kind == "station":
         return _station(ev, sid)
     if kind == "price":
@@ -126,7 +149,7 @@ def sources_for(ev: Evidence, kinds: set[str]) -> list[str]:
     The snapshot note only matters if a price is shown; road distances only if a
     distance, detour or worth-it value is shown.
     """
-    if not kinds:                                         # no facts shown -> no sources
+    if not kinds - {"doc"}:                               # no station facts shown -> no DGEG sources
         return []
     sources = [SOURCE_DGEG]
     if "price" in kinds and ev.used_snapshot:
@@ -138,9 +161,21 @@ def sources_for(ev: Evidence, kinds: set[str]) -> list[str]:
     return sources
 
 
+def doc_sources(body: str, ev: Evidence) -> list[str]:
+    """'[1] ERSE, relatório semanal ... (07/12 a 13/12/2026): https://...' per cited document."""
+    refs = doc_numbers(body, ev)
+    lines: dict[int, str] = {}
+    for chunk_id, number in refs.items():
+        chunk = ev.docs[chunk_id]
+        stale = f" {SOURCE_STALE}" if chunk.kind == "weekly_report" and ev.erse_stale else ""
+        lines.setdefault(number, f"[{number}] {_doc_label(chunk)}{stale}")
+    return [lines[n] for n in sorted(lines)]
+
+
 def fill(body: str, ev: Evidence) -> str:
     """The body with every tag replaced by its value (no TYPE line, no sources)."""
-    return TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2)), body)
+    refs = doc_numbers(body, ev)
+    return TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2), refs), body)
 
 
 def render(text: str, ev: Evidence) -> FinalAnswer:
@@ -150,6 +185,10 @@ def render(text: str, ev: Evidence) -> FinalAnswer:
     sources = sources_for(ev, {kind for kind, _ in TAG.findall(body)})
     if sources:
         rendered = f"{rendered}\n\n_{' '.join(sources)}_"
+    documents = doc_sources(body, ev)
+    if documents:                                         # one line per document: they carry a link
+        rendered = f"{rendered}\n\n_Fontes ERSE:_\n" + "\n".join(documents)
+        sources = sources + documents
     options = ev.ambiguous if rtype == "clarification" else []
     return FinalAnswer(type=rtype, text=rendered, options=options, sources=sources)
 
