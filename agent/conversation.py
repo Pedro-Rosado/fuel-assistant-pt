@@ -136,4 +136,5 @@ def converse(message: str, conn: psycopg.Connection, conversation_id: str, *,
     memory.save(conn, state)
     return ConversationReply(answer=reply.answer, trace=reply.trace, question=question,
                              model_text=reply.model_text, stations=map_points(reply.model_text, ctx.evidence),
-                             route=map_route(reply.model_text, ctx.evidence, http=ctx.http))
+                             route=map_route(reply.model_text, ctx.evidence, http=ctx.http,
+                                             remembered=ctx.last_route))   # a follow-up keeps the route

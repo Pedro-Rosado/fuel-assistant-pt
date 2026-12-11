@@ -116,3 +116,21 @@ def test_the_route_drawn_is_the_one_the_answer_talks_about():
     route = map_route("TYPE: answer\nO {station:1}.", ev, http=http)
 
     assert route.line == LINE and [d.station_id for d in route.detours] == [1]
+
+
+def test_a_follow_up_about_a_station_of_the_route_keeps_the_route():
+    # 2026-12-11: "esta aberta ate a meia-noite?" after a route answer only asked for the
+    # station's details, and the route vanished from the map
+    http, _ = _fake_ors()
+    remembered = _evidence(_station(1, 2.4)).results[0]
+    ev = Evidence()                                                   # this turn: no route search
+    ev.stations[1] = {"name": "Posto 1", "lat": 39.61, "lon": -8.8}
+
+    route = map_route("TYPE: answer\nO {station:1} fecha mais cedo.", ev, http=http, remembered=remembered)
+
+    assert route.line == LINE and [d.station_id for d in route.detours] == [1]
+
+
+def test_the_remembered_route_is_not_drawn_for_an_answer_about_other_stations():
+    remembered = _evidence(_station(1, 2.4)).results[0]
+    assert map_route("TYPE: answer\nO {station:7}.", Evidence(), remembered=remembered) is None
