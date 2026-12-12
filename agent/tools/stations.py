@@ -15,8 +15,9 @@ import psycopg
 from psycopg.rows import dict_row
 
 from agent import config
+from agent.tools.hours import asked_day, asked_time, open_state
 from agent.tools.live_prices import live_prices
-from agent.tools.schemas import (FindStationResult, FuelPrice, Location, StationDetails,
+from agent.tools.schemas import (FindStationResult, FuelPrice, Location, OpenAt, StationDetails,
                                  StationSummary)
 from agent.tools.text import clean_station, fold
 from ingestion.config import LOCAL_TZ
@@ -168,12 +169,15 @@ _PRICES_SQL = """
 
 
 def station_details(conn: psycopg.Connection, station_id: int, live_fuel_id: int | None = None,
-                    now: datetime | None = None, client: DgegClient | None = None) -> StationDetails | None:
+                    now: datetime | None = None, client: DgegClient | None = None,
+                    question: str = "") -> StationDetails | None:
     """The station's card, or None if it is unknown or closed.
 
     Prices come from the last daily snapshot, each with its DGEG update time. When
     the user asks about one fuel "now", pass `live_fuel_id`: that price is refreshed
     live from DGEG (one cached request for the station's municipality).
+    When the `question` names a time ("aberta até à meia-noite?", "e no domingo às 9h?"),
+    `open_at` says whether it is open then (agent/tools/hours.py).
     """
     now = now or datetime.now(LOCAL_TZ)
     with conn.cursor(row_factory=dict_row) as cur:
@@ -198,10 +202,15 @@ def station_details(conn: psycopg.Connection, station_id: int, live_fuel_id: int
 
     hours = s["opening_hours"]
     hours_today = hours.get(_DAY_KEY.get(now.weekday(), "weekdays")) if hours else None
+    open_at = None
+    if (asked := asked_time(question)) is not None:
+        day_key, day = asked_day(question, now)
+        day_hours = hours.get(day_key) if hours else None
+        open_at = OpenAt(time=asked[1], day=day, hours=day_hours, state=open_state(day_hours, asked[0]))
     return StationDetails(
         **{k: s[k] for k in ("station_id", "name", "brand", "station_type", "usage", "address",
                              "locality", "postal_code", "municipality", "district", "lat", "lon")},
-        opening_hours=hours, hours_today=hours_today, open_now=_is_open(hours_today, now),
+        opening_hours=hours, hours_today=hours_today, open_now=_is_open(hours_today, now), open_at=open_at,
         services=s["services"] or [], payment_methods=s["payment_methods"] or [],
         prices=sorted(prices, key=lambda p: p.fuel_name), details_as_of=s["last_seen_date"],
     )

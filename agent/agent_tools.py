@@ -365,14 +365,18 @@ def run_station_info(ctx: AgentContext, name: str, place: str | None, fuel: str 
         return {"status": "not_found", "what": "station",
                 "next": "Reply with TYPE: clarification: ask for the brand and the town."}
     card = station_details(ctx.conn, found.station.station_id,
-                           live_fuel_id=live_fuel, client=ctx.dgeg)
+                           live_fuel_id=live_fuel, client=ctx.dgeg, question=ctx.question)
     ctx.evidence.add(card)
-    return {
+    reply = {
         "status": "ok", "station_id": card.station_id, "name": card.name, "open_now": card.open_now,
         "fuels": [{"fuel_id": p.fuel_id, "fuel": p.fuel_name, "price_eur": str(p.price_eur)} for p in card.prices],
         "has_hours": card.hours_today is not None, "has_address": bool(card.address),
         "services": card.services,
     }
+    if card.open_at is not None:         # the user named a time: the code answers yes or no, not the model
+        reply["next"] = (f"The user asked about {card.open_at.time} {card.open_at.day}: write "
+                         f"{{open:{card.station_id}}} alone as a sentence; it already says yes or no.")
+    return reply
 
 
 def _passage_text(chunk: ErseChunk) -> str:

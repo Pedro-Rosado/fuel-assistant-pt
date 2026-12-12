@@ -214,6 +214,16 @@ class FuelPrice(BaseModel):
     source: Literal["dgeg_live", "database_snapshot"]
 
 
+class OpenAt(BaseModel):
+    """Is the station open at the time the user asked about? Computed by code, written by
+    the renderer as {open:ID}: the model never says yes or no itself (production, 2026-12-11)."""
+
+    time: str                                   # "24:00" (midnight is the end of the day), "23:00"
+    day: str                                    # "hoje", "amanhã", "no domingo", "num feriado"
+    hours: str | None                           # DGEG's hours for that day, as written
+    state: Literal["open", "closes", "closed"] | None   # None = no hours or unreadable: unknown
+
+
 class StationDetails(BaseModel):
     """Everything known about one station (ADR-002, step 7)."""
 
@@ -232,6 +242,7 @@ class StationDetails(BaseModel):
     opening_hours: dict[str, str | None] | None  # weekdays / saturday / sunday / holiday
     hours_today: str | None                     # the entry that applies today
     open_now: bool | None                       # None = unknown format or no data; holidays not detected
+    open_at: OpenAt | None = None               # only when the question names a time ("até à meia-noite?")
     services: list[str]
     payment_methods: list[str]
     prices: list[FuelPrice]                     # every fuel it sells

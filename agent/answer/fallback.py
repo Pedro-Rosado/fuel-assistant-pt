@@ -84,6 +84,8 @@ def _template(ev: Evidence, question: str = "") -> str:
         if isinstance(result, StationDetails):
             sid = result.station_id
             prices = "\n".join(f"- {p.fuel_name}: {{price:{sid}:{p.fuel_id}}}" for p in result.prices)
+            if sid in ev.open:                            # the user named a time: answer that first
+                return f"TYPE: answer\n{{open:{sid}}}."
             return (f"TYPE: answer\n{{station:{sid}}}, {{address:{sid}}}\n"
                     f"Horário {{hours:{sid}}}.\n{{services:{sid}}}.\n{prices}")
 

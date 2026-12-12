@@ -12,7 +12,7 @@ from decimal import Decimal
 from datetime import datetime
 
 from agent.tools.schemas import (CheapestNearbyResult, CheapestOnRouteResult, ErseChunk, ErseSearchResult,
-                                 FindStationResult, GeocodeResult, LivePricesResult, StationDetails,
+                                 FindStationResult, GeocodeResult, LivePricesResult, OpenAt, StationDetails,
                                  WorthItOption, WorthItResult)
 from agent.tools.text import station_labels
 
@@ -50,6 +50,7 @@ class Evidence:
     detours: dict[int, tuple[float | None, int | None]] = field(default_factory=dict)
     worth: dict[int, WorthFact] = field(default_factory=dict)
     hours: dict[int, tuple[str | None, bool | None]] = field(default_factory=dict)
+    open: dict[int, OpenAt] = field(default_factory=dict)          # open at the time asked ({open:ID})
     services: dict[int, list[str]] = field(default_factory=dict)
     docs: dict[int, ErseChunk] = field(default_factory=dict)         # ERSE passages by chunk_id (ADR-005)
 
@@ -157,6 +158,8 @@ class Evidence:
             for p in result.prices:
                 self._price(result.station_id, p.fuel_id, p.price_eur, p.unit, p.dgeg_updated_at, p.source)
             self.hours[result.station_id] = (result.hours_today, result.open_now)
+            if result.open_at is not None:
+                self.open[result.station_id] = result.open_at
             self.services[result.station_id] = result.services
 
     @property

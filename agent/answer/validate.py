@@ -24,13 +24,14 @@ _FREE_FACT = re.compile(
 
 # Tag kind -> number of ids it takes
 _TAG_ARITY = {"station": 1, "price": 2, "distance": 1, "detour": 1, "worth": 1,
-              "hours": 1, "services": 1, "address": 1, "doc": 1}
-_FACT_TAGS = {"price", "distance", "detour", "worth", "hours"}
+              "hours": 1, "open": 1, "services": 1, "address": 1, "doc": 1}
+_FACT_TAGS = {"price", "distance", "detour", "worth", "hours", "open"}
 
 # Conversation memory keeps past answers WITHOUT facts: each tag becomes a placeholder.
 # Defined here (not in render.py) so the validator can reject a model that copies them.
 PLACEHOLDERS = {"price": "[preço]", "distance": "[distância]", "detour": "[desvio]", "worth": "[poupança]",
-                "hours": "[horário]", "services": "[serviços]", "address": "[morada]", "doc": "[ERSE]"}
+                "hours": "[horário]", "open": "[aberto?]", "services": "[serviços]", "address": "[morada]",
+                "doc": "[ERSE]"}
 # Any [bracketed text]: our placeholders, or ones the model invents by imitation
 # ("[avaliação de compensação]"). Markdown links "[text](url)" are not matched.
 _BRACKETS = re.compile(r"\[[^\[\]\n]{1,60}\](?!\()")
@@ -95,6 +96,7 @@ def _check_tag(kind: str, args: list[str], ev: Evidence) -> str | None:
         "detour": sid in ev.detours and ev.detours[sid][0] is not None,
         "worth": sid in ev.worth,
         "hours": sid in ev.hours,
+        "open": sid in ev.open,
         "services": sid in ev.services,
         "address": bool(ev.stations.get(sid, {}).get("address")),
         "doc": sid in ev.docs,
@@ -158,6 +160,13 @@ def validate(text: str, ev: Evidence) -> list[str]:
     if rtype == "answer" and not tags and ev.has_data:
         errors.append("TYPE answer with tool data but no tags: cite the stations with tags"
                       + (", and the ERSE passages with {doc:ID}" if ev.docs else ""))
+    # Rule 8: the user named a time ("aberta até à meia-noite?"): only {open:ID} may say yes or
+    # no, because the code computed it. A "Sim" next to {hours:ID} reached a user for a station
+    # that closes at 23:00 (production, 2026-12-11).
+    if rtype == "answer" and ev.open and "open" not in kinds:
+        ids = ", ".join(f"{{open:{sid}}}" for sid in ev.open)
+        errors.append(f"the user asked about a time: write {ids} alone as a sentence (it says yes or no); "
+                      "never answer yes or no yourself")
     if rtype == "answer" and ev.docs and not ev.stations and "doc" not in kinds:
         errors.append("TYPE answer from search_erse must cite at least one passage with {doc:ID}")
 

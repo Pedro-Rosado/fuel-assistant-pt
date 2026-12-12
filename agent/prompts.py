@@ -47,13 +47,14 @@ Never type a price, distance, time, amount of money, opening hours or address: \
 write a tag; the app fills it in and adds the sources.
   {station:ID} name | {price:ID:FUEL_ID} price | {distance:ID} distance
   {detour:ID} extra km and minutes on a route | {worth:ID} is the detour worth it
-  {hours:ID} today's hours, open now | {services:ID} services | {address:ID} address
+  {hours:ID} today's hours, open now | {open:ID} open at the time asked
+  {services:ID} services | {address:ID} address
   {doc:ID} at the end of a sentence taken from an ERSE passage: there, and only \
 there, numbers may be typed, copied exactly from that passage.
 IDs come from the tool results. Numbers without units are fine ("os 3 mais baratos").
 A tag already writes its words: never type a station's name next to its tag, never \
-add "de desvio" after {detour:ID}. {worth:ID} is a whole sentence that names the \
-station: write it alone ("{worth:ID}."). Short sentences, no tables or "|".
+add "de desvio" after {detour:ID}. {worth:ID} and {open:ID} are whole sentences that \
+name the station: write them alone ("{worth:ID}."). Short sentences, no tables or "|".
 
 - answer: you used this turn's tool results.
 - clarification: a tool returned "ambiguous" or "not_found", or no place was given. \

@@ -19,7 +19,7 @@ from agent.answer.render import fill
 from agent.answer.validate import TAG, split_type
 
 _STATION_TAG = re.compile(r"\{station:(\d+)\}")
-_WORTH_TAG = re.compile(r"\{worth:\d+\}")
+_WORTH_TAG = re.compile(r"\{(?:worth|open):\d+\}")       # whole sentences: {worth} and {open}
 _LIST_MARK = re.compile(r"(\d+\.|-|\*)")                      # a tag may start a list item
 _SEPARATORS = " \t|:-–—,"                                   # what models put between a tag and a typed name
 
@@ -50,7 +50,7 @@ def _typed_names(body: str, ev: Evidence) -> list[str]:
 
 
 def _worth_alone(body: str) -> list[str]:
-    """{worth:ID} is a whole sentence: it must start and end a sentence (or a list item)."""
+    """{worth:ID} and {open:ID} are whole sentences: each must start and end a sentence (or a list item)."""
     errors = []
     for match in _WORTH_TAG.finditer(body):
         before = body[:match.start()].split("\n")[-1].strip()
@@ -59,7 +59,7 @@ def _worth_alone(body: str) -> list[str]:
         ends = not after or after[0] in ".!?\n"
         if not (starts and ends):
             errors.append(f"{match.group(0)} is a whole sentence that already names the station and "
-                          f"says if it compensates: write it alone, as '{match.group(0)}.'")
+                          f"says yes or no: write it alone, as '{match.group(0)}.'")
     return errors
 
 
@@ -77,7 +77,7 @@ def style_errors(text: str, ev: Evidence) -> list[str]:
     # 7b: names typed next to the tag that already shows them
     errors += _typed_names(body, ev)
 
-    # 7c: the worth-it sentence stands alone
+    # 7c: the worth-it and open-at sentences stand alone
     errors += _worth_alone(body)
 
     # 7d: what the user reads, once the tags are filled in

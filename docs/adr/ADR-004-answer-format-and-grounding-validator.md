@@ -1,7 +1,7 @@
 # ADR-004: Answer format and grounding validator
 
 - Status: accepted
-- Date: 2026-12-09 · updated 2026-12-10 (rules 5 and 6, tool contract, memory, evaluation results) · 2026-12-11 (rule 7, `{doc}` from ADR-005)
+- Date: 2026-12-09 · updated 2026-12-10 (rules 5 and 6, tool contract, memory, evaluation results) · 2026-12-11 (rule 7, `{doc}` from ADR-005; `{open}` and rule 8)
 
 ## Context
 The assistant must never show a price, station or distance that did not come from
@@ -53,6 +53,7 @@ models do not support it. So the design cannot depend on it.
    | `{detour:<station_id>}` | "+4,0 km, +9 min de desvio" |
    | `{worth:<station_id>}` | "Compensa ir ao **PRIO Y**: poupas **3,81 €** líquidos face ao **GALP X** (o mais perto de Matosinhos), mais 6 min de caminho (ida e volta); contas com 40 l e 6,5 l/100 km (valores assumidos)", a whole sentence written alone |
    | `{hours:<station_id>}` | "07:00-23:00 (aberto agora)" |
+   | `{open:<station_id>}` | "Não, o **PRIO Y** está fechado hoje à meia-noite (hoje: 07:00-23:00)", a whole sentence written alone; only when the question names a time |
    | `{services:<station_id>}` | "WC, Cafetaria" or "nenhum serviço registado na DGEG" |
    | `{address:<station_id>}` | "Estrada da Circunvalação, 12033, Porto" |
    | `{doc:<chunk_id>}` | "[1]", at the end of a sentence taken from an ERSE passage; below the answer, "Fontes ERSE: [1] title, date: link" (ADR-005) |
@@ -62,6 +63,13 @@ models do not support it. So the design cannot depend on it.
      showed "tem hoje os seguintes horários: horário de hoje: ..." with lead-ins.
    - **`{worth}` always says from where and against which station**, and which
      values were assumed. A bare "compensa" left the user asking "compensa ir de onde?".
+   - **`{open}` says yes or no, computed by code.** When the question names a time
+     ("aberta até à meia-noite?", "e no domingo às 9h?"), `get_station_info` reads the
+     time and the day from the user's own words (`agent/tools/hours.py`; midnight is
+     24:00, the end of the day) and decides open / closes exactly then / closed /
+     unknown from DGEG's hours for that day. The model only places the tag. Added on
+     2026-12-11: the model answered "Sim, está aberta até à meia-noite" next to
+     `{hours}` showing 07:00-23:00; the validator checked the hours, not the "Sim".
    - Place names the user typed may be written as plain text.
    - The source line (DGEG, OSM, ORS attribution) is appended by the application,
      never by the model, and only for the kinds of facts actually shown.
@@ -92,7 +100,9 @@ models do not support it. So the design cannot depend on it.
       `{worth}` tag inside a sentence (it is a whole sentence that names the station,
       written alone: `{worth:ID}.`). Added on 2026-12-11: the first judge calibration
       (ADR-006) showed that the LLM judge passes this broken text, so it is checked
-      deterministically instead.
+      deterministically instead. `{open}` is a whole sentence too;
+   8. **the question names a time but the answer has no `{open:ID}`** (added on
+      2026-12-11): only the tag may say whether the station is open then.
 
    Errors are written for the model ("tag {price:1:2101} refers to data no tool
    returned in this turn"), so a retry can fix them.

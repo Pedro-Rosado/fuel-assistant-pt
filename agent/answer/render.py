@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from agent.answer.evidence import Evidence, PriceFact, WorthFact, _num
-from agent.tools.schemas import ErseChunk
+from agent.tools.schemas import ErseChunk, OpenAt
 from agent.answer.validate import PLACEHOLDERS, TAG, split_type
 from ingestion.config import LOCAL_TZ
 
@@ -111,6 +111,30 @@ def _hours(today: str | None, open_now: bool | None) -> str:
     return f"{hours}{state}"
 
 
+def _at(time: str) -> str:
+    """'24:00' -> 'à meia-noite', '12:00' -> 'ao meio-dia', '01:30' -> 'à 01:30', '23:00' -> 'às 23:00'."""
+    special = {"24:00": "à meia-noite", "00:00": "à meia-noite", "12:00": "ao meio-dia"}
+    return special.get(time) or (f"à {time}" if time.startswith("01:") else f"às {time}")
+
+
+def _open(ev: Evidence, sid: int) -> str:
+    """A whole sentence: yes or no, the station, when, and that day's DGEG hours, e.g.
+    'Não, o **GALP X** está fechado hoje à meia-noite (hoje: 07:00-23:00)'. The yes or no
+    was computed by code (agent/tools/hours.py); the model only places the tag."""
+    o: OpenAt = ev.open[sid]
+    station, when = _station(ev, sid), f"{o.day} {_at(o.time)}"
+    hours = f"{o.hours[0].lower()}{o.hours[1:]}" if o.hours else None          # "aberto 24 horas"
+    day_hours = f" ({o.day}: {hours})" if hours else ""
+    if o.state == "open":
+        return f"Sim, o {station} está aberto {when}{day_hours}"
+    if o.state == "closes":
+        return f"O {station} fecha {o.day} precisamente {_at(o.time)}{day_hours}"
+    if o.state == "closed":
+        return f"Não, o {station} está fechado {when}{day_hours}"
+    reason = f"a DGEG indica «{o.hours}»" if o.hours else "a DGEG não indica o horário desse dia"
+    return f"Não sei dizer se o {station} está aberto {when}: {reason}"
+
+
 def _services(items: list[str]) -> str:
     """Only the list, no lead-in: the model writes "Tem {services:ID}" or "Serviços: {services:ID}"."""
     return ", ".join(items) if items else "nenhum serviço registado na DGEG"
@@ -157,6 +181,8 @@ def _replace(ev: Evidence, kind: str, raw: str, refs: dict[int, int] | None = No
         return _worth(ev, sid)
     if kind == "hours":
         return _hours(*ev.hours[sid])
+    if kind == "open":
+        return _open(ev, sid)
     if kind == "services":
         return _services(ev.services[sid])
     return _address(ev, sid)                              # "address"
