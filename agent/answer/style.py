@@ -27,7 +27,6 @@ _SEPARATORS = " \t|:-–—,"                                   # what models pu
 # The first word must start with a letter, so repeated numbers are not matched.
 _REPEATED = re.compile(r"\b([^\W\d_]\w*(?:\s+\w+){0,5})\s+\1\b", re.IGNORECASE)
 # A preposition before a tag value that already starts with one: "a ao km 2,5 do percurso"
-_DOUBLE_PREPOSITION = re.compile(r"\ba\s+(?:ao|aos|à|às)\b", re.IGNORECASE)
 # A sentence that starts in lowercase: "... em linha reta. poupas 8,60 €"
 _LOWER_START = re.compile(r"(?:^|[.!?]\s+)([a-zà-ÿ])")
 
@@ -84,8 +83,7 @@ def style_errors(text: str, ev: Evidence) -> list[str]:
     shown = _plain(fill(body, ev))
     for match in _REPEATED.finditer(shown):
         errors.append(f"'{match.group(0)}' repeats words: a tag already writes '{match.group(1)}'")
-    for match in _DOUBLE_PREPOSITION.finditer(shown):
-        errors.append(f"'{match.group(0)}' doubles the preposition: the tag value already starts with it")
+    # ("a ao km 12" is no longer rejected: the renderer merges it, render._one_preposition)
     # Checked on the model's own words only (each tag as "X"): tag values such as
     # addresses ("Av. da Boavista") legitimately have a lowercase word after a period.
     for match in _LOWER_START.finditer(_plain(TAG.sub("X", body))):

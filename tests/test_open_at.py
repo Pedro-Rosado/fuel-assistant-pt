@@ -132,3 +132,11 @@ def test_the_open_sentence_stands_alone():
     ev = _evidence("closed")
     assert any("write it alone" in e for e in style_errors("TYPE: answer\nO posto: {open:5} hoje.", ev))
     assert style_errors("TYPE: answer\n{open:5}.", ev) == []
+
+
+def test_open_without_a_time_points_to_hours():
+    # eval 2026-12-12: "a que horas fecha a BP da Circunvalacao?" got {open:ID} twice, then the fallback
+    ev = _evidence("closed")
+    ev.open.clear()                                                   # no time in the question
+    errors = validate("TYPE: answer\nO {station:5} fecha \u00e0s {open:5}.", ev)
+    assert any("use {hours:5}" in e for e in errors)

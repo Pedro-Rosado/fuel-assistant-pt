@@ -1,6 +1,7 @@
 """The public API (ADR-007): one question in, one validated answer out, over HTTP.
 
     POST /chat     {message, conversation_id, location?} -> {type, text, options, stations, route, ...}
+    POST /mcp      the MCP server (ADR-008): the five tools for any MCP client
     GET  /health   for uptime checks
 
 Run locally:   uvicorn server.main:app --reload
@@ -21,12 +22,14 @@ import psycopg
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.routing import Route
 
 from agent import config as agent_config
 from agent.agent_tools import AgentContext
 from agent.conversation import converse
 from agent.models import Rung
 from ingestion.config import LOCAL_TZ
+from mcp_server.http import MCPEndpoint
 from server import config, limits, tracing
 from server.schemas import ChatRequest, ChatResponse, LimitReached
 
@@ -91,6 +94,12 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# The MCP server (ADR-008): stateless Streamable HTTP, its own usage limits (kind "mcp").
+# A plain ASGI route, not a FastAPI endpoint: the SDK speaks the protocol itself.
+# GET and DELETE answer 405 (no streams, no sessions in stateless mode).
+app.router.routes.append(Route("/mcp", endpoint=MCPEndpoint(), methods=["GET", "POST", "DELETE"]))
 
 
 @app.post("/chat", response_model=ChatResponse, responses={429: {"model": LimitReached}})

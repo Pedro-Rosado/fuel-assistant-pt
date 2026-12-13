@@ -218,10 +218,24 @@ def doc_sources(body: str, ev: Evidence) -> list[str]:
     return [lines[n] for n in sorted(lines)]
 
 
+# "fica a {distance:ID}" -> "fica a ao km 12,0": the tag value already starts with its
+# preposition. Rejecting it cost a model call in most route answers (eval 2026-12-12),
+# so the renderer merges the two instead: "fica ao km 12,0".
+_DOUBLE_PREPOSITION = re.compile(r"\b([Aa])\s+(ao|aos|à|às)\b")
+
+
+def _one_preposition(text: str) -> str:
+    """'a ao' -> 'ao', 'A às' -> 'Às': the capital of a sentence start is kept."""
+    def merge(m: re.Match) -> str:
+        word = m.group(2)
+        return word[0].upper() + word[1:] if m.group(1) == "A" else word
+    return _DOUBLE_PREPOSITION.sub(merge, text)
+
+
 def fill(body: str, ev: Evidence) -> str:
     """The body with every tag replaced by its value (no TYPE line, no sources)."""
     refs = doc_numbers(body, ev)
-    return TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2), refs), body)
+    return _one_preposition(TAG.sub(lambda m: _replace(ev, m.group(1), m.group(2), refs), body))
 
 
 def render(text: str, ev: Evidence) -> FinalAnswer:

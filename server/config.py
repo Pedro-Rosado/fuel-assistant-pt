@@ -24,6 +24,10 @@ CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "https://pedro-rosa
 IP_DAILY_LIMIT = _int("IP_DAILY_LIMIT", 10)
 GLOBAL_DAILY_LIMIT = _int("GLOBAL_DAILY_LIMIT", 80)
 
+# The MCP server's own limits (ADR-008): tool calls, no model behind them
+MCP_IP_DAILY_LIMIT = _int("MCP_IP_DAILY_LIMIT", 60)
+MCP_GLOBAL_DAILY_LIMIT = _int("MCP_GLOBAL_DAILY_LIMIT", 400)
+
 MAX_MESSAGE_CHARS = 500
 
 # Salt of the IP hash. Required in production: a known salt would let anyone with the

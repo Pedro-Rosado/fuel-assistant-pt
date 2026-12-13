@@ -98,9 +98,14 @@ def fuel_id(text: str | None) -> int | None:
     return FUELS.get(name) if name else None
 
 
+def off_road(text: str | None) -> bool:
+    """Coloured, agricultural or heating diesel: not for cars, refused (also by the MCP server)."""
+    return bool(text) and any(word in _fuel_key(text) for word in _OFF_ROAD)
+
+
 def _bad_fuel(text: str) -> dict[str, Any]:
     """What the model is told when the fuel is unknown or not for cars."""
-    if any(word in _fuel_key(text) for word in _OFF_ROAD):
+    if off_road(text):
         return {"status": "not_allowed",
                 "next": "Reply with TYPE: refusal: that fuel is not for road vehicles (illegal in a car)."}
     return {"status": "unknown_fuel",

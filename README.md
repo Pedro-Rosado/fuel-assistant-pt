@@ -6,7 +6,8 @@ drive, whether a station is open now, or how much of the price is tax. Prices co
 official DGEG data, explanations from ERSE documents, and every price, distance, time and
 cited number in an answer is checked against the tool results before the user sees it.
 
-**Live demo:** https://pedro-rosado.github.io/fuel-assistant-pt/ · **API:** https://fuel-assistant-pt.vercel.app/health
+**Live demo:** https://pedro-rosado.github.io/fuel-assistant-pt/ · **API:** https://fuel-assistant-pt.vercel.app/health ·
+**MCP server:** `https://fuel-assistant-pt.vercel.app/mcp` (see [Use it from your AI client](#use-it-from-your-ai-client))
 
 > "Gasóleo mais barato perto do NorteShopping"
 > "Gasolina 95 de Coimbra para Lisboa"
@@ -37,7 +38,9 @@ cited number in an answer is checked against the tool results before the user se
   nearby, find the cheapest stations on a route (with detour), check whether a cheaper
   station is worth the drive, get one station's details, and search the ERSE documents.
   Location is resolved inside the tools, against a gazetteer and the station data (ADR-002).
-- **Measured, not assumed.** An evaluation suite of 38 questions, each run 3 times, with
+  The same five tools are also an **MCP server**, so Claude, Cursor or VS Code can use
+  them directly, with structured results and the sources attached (ADR-008).
+- **Measured, not assumed.** An evaluation suite of 39 questions, each run 3 times, with
   deterministic checks (type, tools, arguments, tags, cited document) and an LLM judge.
   The judge was calibrated against 36 human-reviewed labels: its agreement stayed below
   the 0.8 threshold on all four criteria (Cohen's kappa 0.00 to 0.75), so for now it is
@@ -88,7 +91,8 @@ flowchart LR
 | `data/erse/` | Hand-made transcriptions of ERSE content the PDF extraction cannot read |
 | `agent/` | The assistant: tools (including the hybrid ERSE search), prompts, model ladder (`models.yaml`), embeddings, conversation memory, answer cache |
 | `agent/answer/` | Evidence from tool results, tag and citation validator, presentation rules, renderer, deterministic fallback, map points |
-| `server/` | FastAPI app: `/chat`, `/health`, limits, request schemas, Langfuse tracing |
+| `server/` | FastAPI app: `/chat`, `/mcp`, `/health`, limits, request schemas, Langfuse tracing |
+| `mcp_server/` | The MCP server: the five tools as structured data, over stdio (local) and stateless HTTP (`/mcp`) |
 | `web/` | The chat page with the map (one static file, published to GitHub Pages) |
 | `evals/` | Evaluation questions, checks, LLM judge, labelling and calibration CLIs, reports |
 | `docs/adr/` | Architecture Decision Records |
@@ -107,7 +111,7 @@ flowchart LR
 | [005](docs/adr/ADR-005-erse-document-retrieval.md) | ERSE document retrieval: hybrid search, citations with checked numbers | accepted |
 | [006](docs/adr/ADR-006-evaluation-strategy.md) | Evaluation: deterministic checks, calibrated LLM judge, repetitions | accepted |
 | [007](docs/adr/ADR-007-deployment-and-api-protection.md) | Deployment (Vercel + GitHub Pages), API protection, observability | accepted |
-| 008 | MCP server exposing the assistant's tools | to write |
+| [008](docs/adr/ADR-008-mcp-server.md) | MCP server exposing the assistant's tools | accepted |
 
 ## Run it locally
 
@@ -168,7 +172,7 @@ python -m http.server 8080 -d web                # in a second terminal
 ```bash
 python -m pytest -q                              # unit tests
 
-python -m evals.run --pause 15                   # live suite: 38 questions, free quotas (20-30 min)
+python -m evals.run --pause 15                   # live suite: 39 questions, free quotas (20-30 min)
 python -m evals.run --only erse                  # only the ERSE questions
 python -m evals.run --repeat 3 --baseline "…"    # a baseline, each question 3 times
 python -m evals.label <run_id>                   # blind human labels for judge calibration
@@ -188,11 +192,41 @@ the providers' load.
  "location": {"lat": 41.18, "lon": -8.69}}
 ```
 
-Returns `{type, text, options, stations, question, cached}`: `type` is `answer`,
+Returns `{type, text, options, stations, route, question, cached}`: `type` is `answer`,
 `clarification`, `refusal` or `unavailable`; `text` is Markdown, with the sources (DGEG,
 ERSE with links) at the end; `options` are the buttons for a clarification;
-`stations` are the cited stations with coordinates and price for the map. When a limit is
-reached the API returns `429` with a message for the user.
+`stations` are the cited stations with coordinates and price for the map; `route`
+(route answers only) is the route line and, for the cited stations, the route through
+each one. When a limit is reached the API returns `429` with a message for the user.
+
+## Use it from your AI client
+
+The five tools are an MCP server (ADR-008): `find_cheapest_nearby`,
+`find_cheapest_on_route`, `check_worth_it`, `get_station_info` and `search_erse`. They are
+read-only, need no account and return structured data: exact DGEG prices with their
+unit and update time, distances with their kind, and an `attribution` with the sources.
+
+**Remote** (stateless Streamable HTTP, nothing to install):
+
+```json
+{"mcpServers": {"fuel-assistant-pt": {"type": "http", "url": "https://fuel-assistant-pt.vercel.app/mcp"}}}
+```
+
+In Claude, add it as a custom connector with the URL above; in Cursor or VS Code, put
+the JSON above in the MCP settings. It is free and shared, so it has its own
+limits: 60 tool calls per client and 400 in total per day; over a limit a call returns
+`status: "rate_limited"`.
+
+**Local** (stdio, against your own database from `.env`):
+
+```json
+{"mcpServers": {"fuel-assistant-pt": {"command": "python", "args": ["-m", "mcp_server"],
+                                      "cwd": "/path/to/fuel-assistant-pt"}}}
+```
+
+Answers written by your client's model are not checked by this project's validator
+(ADR-004): the server gives exact values and their sources, and asks clients to show
+both, but it cannot enforce it.
 
 ## Data and credits
 

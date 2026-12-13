@@ -61,8 +61,9 @@ def test_words_the_tag_already_writes_are_rejected():
                                  route_km=200, n_stations=1, results=[route]))
     errors = style_errors("TYPE: answer\nO {station:333}, a {price:333:2101}, com {detour:333} de desvio.", ev)
     assert any("repeats words" in e and "de desvio" in e for e in errors)
-    errors = style_errors("TYPE: answer\nO {station:333} fica a {distance:333}.", ev)   # "a ao km 12,0"
-    assert any("doubles the preposition" in e for e in errors)
+    text = "TYPE: answer\nO {station:333} fica a {distance:333}."                     # "a ao km 12,0"
+    assert style_errors(text, ev) == []                                  # merged, not rejected (no retry)
+    assert "fica ao km 12,0 do percurso" in render(text, ev).text
 
 
 def test_worth_is_a_whole_sentence(ev):

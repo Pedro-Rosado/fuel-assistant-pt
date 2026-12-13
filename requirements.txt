@@ -12,3 +12,4 @@ langchain>=1.5
 langchain-groq>=1.2
 langchain-openai>=1.8        # OpenRouter speaks the OpenAI API
 langfuse>=5.0                # production traces (ADR-007)
+mcp==2.3.0                   # MCP server (ADR-008): pinned, the protocol moves fast

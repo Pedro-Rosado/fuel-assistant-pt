@@ -102,6 +102,9 @@ def _check_tag(kind: str, args: list[str], ev: Evidence) -> str | None:
         "doc": sid in ev.docs,
     }[kind]
     if not known:
+        if kind == "open":               # gpt-oss-20b used it for "a que horas fecha?" (eval, 2026-12-12)
+            return (f"tag {{open:{args[0]}}} exists only when the user names a time (\"às 23h?\"); "
+                    f"for opening hours use {{hours:{args[0]}}}")
         return f"tag {{{kind}:{':'.join(args)}}} refers to data no tool returned in this turn"
     return None
 
