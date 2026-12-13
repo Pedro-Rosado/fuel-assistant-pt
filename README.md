@@ -238,8 +238,6 @@ and through Claude as a client (custom connector).
 
 ## Known limitations
 
-- "Alegro de Setúbal" is treated as ambiguous with another Alegro: the place resolver
-  does not yet use the town named next to a landmark.
 - Questions comparing with other countries ("porque é mais barato em Espanha?") are
   refused instead of answered from the ERSE documents that cover them.
 - Services are reported, not filtered: "top 5 with a cafetaria" returns the 5 cheapest
