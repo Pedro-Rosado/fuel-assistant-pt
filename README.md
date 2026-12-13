@@ -1,9 +1,9 @@
 
-
-https://github.com/user-attachments/assets/fda19c78-b21b-4b5b-8c2a-027a55987596
+https://github.com/user-attachments/assets/26aa7f1f-59f3-43b0-9592-39fcabd76517
 
 <sub>Music: "Werq" by Kevin MacLeod (incompetech.com), licensed under
 [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).</sub>
+
 
 # fuel-assistant-pt
 
