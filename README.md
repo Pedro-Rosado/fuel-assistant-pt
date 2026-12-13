@@ -9,6 +9,8 @@ cited number in an answer is checked against the tool results before the user se
 **Live demo:** https://pedro-rosado.github.io/fuel-assistant-pt/ · **API:** https://fuel-assistant-pt.vercel.app/health ·
 **MCP server:** `https://fuel-assistant-pt.vercel.app/mcp` (see [Use it from your AI client](#use-it-from-your-ai-client))
 
+**Status:** complete (December 2026). Final evaluation: 37 of 39 questions pass (95%).
+
 > "Gasóleo mais barato perto do NorteShopping"
 > "Gasolina 95 de Coimbra para Lisboa"
 > "Compensa ir a Santo Tirso atestar 50 litros?"
@@ -40,8 +42,11 @@ cited number in an answer is checked against the tool results before the user se
   Location is resolved inside the tools, against a gazetteer and the station data (ADR-002).
   The same five tools are also an **MCP server**, so Claude, Cursor or VS Code can use
   them directly, with structured results and the sources attached (ADR-008).
-- **Measured, not assumed.** An evaluation suite of 39 questions, each run 3 times, with
+- **Measured, not assumed.** An evaluation suite of 39 questions, run up to 3 times each, with
   deterministic checks (type, tools, arguments, tags, cited document) and an LLM judge.
+  The final baseline (2026-12-13, `evals/baselines/`): **37 of 39 questions pass (95%)**,
+  88% of turns valid at the first try, no fallback answers, no regressions against the
+  previous baseline.
   The judge was calibrated against 36 human-reviewed labels: its agreement stayed below
   the 0.8 threshold on all four criteria (Cohen's kappa 0.00 to 0.75), so for now it is
   reported for information and only the deterministic checks decide pass or fail. A
@@ -227,6 +232,21 @@ limits: 60 tool calls per client and 400 in total per day; over a limit a call r
 Answers written by your client's model are not checked by this project's validator
 (ADR-004): the server gives exact values and their sources, and asks clients to show
 both, but it cannot enforce it.
+
+Checked in production on 2026-12-13: the five tools through the MCP SDK's HTTP client,
+and through Claude as a client (custom connector).
+
+## Known limitations
+
+- "Alegro de Setúbal" is treated as ambiguous with another Alegro: the place resolver
+  does not yet use the town named next to a landmark.
+- Questions comparing with other countries ("porque é mais barato em Espanha?") are
+  refused instead of answered from the ERSE documents that cover them.
+- Services are reported, not filtered: "top 5 with a cafetaria" returns the 5 cheapest
+  and says which have one.
+- Free model quotas: a full evaluation with 3 repetitions no longer fits in one day's
+  quota, so the final baseline is a single pass. When quotas run out, the site gives
+  deterministic answers from the data instead of failing.
 
 ## Data and credits
 
