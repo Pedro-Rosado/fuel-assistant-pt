@@ -283,6 +283,8 @@
   .about h2 { font-family: var(--font-display); font-size: 22px; letter-spacing: -0.02em; margin: 0 0 10px; }
   .about p { margin: 0 0 12px; font-size: 15px; color: var(--label-2); }
   .about a { color: var(--blue); text-decoration: none; }
+  .about video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; margin: 0 0 6px; }
+  .about .credit { font-size: 11px; margin: 0 0 14px 2px; }
   .about .done { width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--blue); color: #fff;
                  font-weight: 600; cursor: pointer; margin-top: 6px; }
 
@@ -411,6 +413,10 @@
 <dialog id="about" class="glass" aria-labelledby="about-title">
   <div class="about">
     <h2 id="about-title">Sobre este assistente</h2>
+    <!-- 80 s explainer; loaded only when played (preload="none") -->
+    <video id="explainer" src="explainer.mp4" poster="explainer-poster.jpg" controls playsinline preload="none"
+           aria-label="Vídeo: como funciona o assistente"></video>
+    <p class="credit">Música: “Werq”, Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
     <h3 id="appearance-label">Aparência</h3>
     <div class="segmented" role="radiogroup" aria-labelledby="appearance-label">
       <button type="button" role="radio" data-theme-choice="auto">Automático</button>
@@ -917,6 +923,7 @@ $("reset").addEventListener("click", () => {
 const about = $("about");
 $("about-btn").addEventListener("click", () => about.showModal());
 about.addEventListener("click", (e) => { if (e.target === about) about.close(); });   // tap outside closes
+about.addEventListener("close", () => $("explainer").pause());                        // no sound after closing
 
 window.addEventListener("resize", () => { if (isPhone()) setDetent(detent); map.invalidateSize(); });
 
