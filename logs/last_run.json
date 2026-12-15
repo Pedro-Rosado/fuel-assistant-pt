@@ -1,11 +1,11 @@
 {
-  "run_date": "2026-12-14",
-  "started_at": "2026-12-14 00:56:10.855216+00:00",
-  "finished_at": "2026-12-14 01:04:26.634573+00:00",
+  "run_date": "2026-12-15",
+  "started_at": "2026-12-15 06:40:44.970669+00:00",
+  "finished_at": "2026-12-15 06:48:58.644656+00:00",
   "status": "success",
-  "n_prices": 13590,
-  "n_stations": 3007,
-  "n_details": 439,
-  "message": "{\"station_step1\": 1, \"station_step2\": 0, \"station_step3\": 4, \"station_step4\": 3007, \"station_step5\": 0, \"price_step1\": 3171, \"price_step2\": 0, \"price_step3\": 3186, \"price_step4\": 13590, \"price_step5\": 0, \"places_municipality\": 278, \"places_locality\": 1835, \"places_postal_code\": 532}",
-  "n_requests": 455
+  "n_prices": 14128,
+  "n_stations": 3129,
+  "n_details": 470,
+  "message": "{\"station_step1\": 2, \"station_step2\": 0, \"station_step3\": 40, \"station_step4\": 3129, \"station_step5\": 0, \"price_step1\": 8314, \"price_step2\": 0, \"price_step3\": 8483, \"price_step4\": 14128, \"price_step5\": 0, \"places_municipality\": 278, \"places_locality\": 1854, \"places_postal_code\": 535}",
+  "n_requests": 486
 }
