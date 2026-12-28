@@ -1,11 +1,11 @@
 {
-  "run_date": "2026-12-27",
-  "started_at": "2026-12-27 16:11:43.837740+00:00",
-  "finished_at": "2026-12-27 16:19:27.112595+00:00",
-  "status": "success",
-  "n_prices": 13221,
-  "n_stations": 2909,
-  "n_details": 414,
-  "message": "{\"station_step1\": 1, \"station_step2\": 0, \"station_step3\": 1, \"station_step4\": 2909, \"station_step5\": 0, \"price_step1\": 197, \"price_step2\": 0, \"price_step3\": 197, \"price_step4\": 13221, \"price_step5\": 0, \"places_municipality\": 278, \"places_locality\": 1876, \"places_postal_code\": 536}",
-  "n_requests": 430
+  "run_date": "2026-12-28",
+  "started_at": "2026-12-28 20:01:57.865301+00:00",
+  "finished_at": "2026-12-28 20:02:04.977302+00:00",
+  "status": "failed",
+  "n_prices": null,
+  "n_stations": null,
+  "n_details": null,
+  "message": "ValidationError: 1 validation error for PriceRow\nPreco\n  Value error, price out of plausible range: '0,034 \u20ac' [type=value_error, input_value='0,034 \u20ac', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error",
+  "n_requests": 6
 }
